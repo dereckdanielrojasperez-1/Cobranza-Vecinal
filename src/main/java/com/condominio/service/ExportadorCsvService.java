@@ -12,7 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
-// Servicio utilitario de exportación de datos a formato CSV estándar con BOM UTF-8 (Punto 3.3).
+// Servicio utilitario para exportar tablas a CSV con BOM UTF-8.
 @Slf4j
 @Service
 public class ExportadorCsvService {

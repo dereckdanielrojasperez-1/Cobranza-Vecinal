@@ -13,7 +13,7 @@ import java.awt.*;
 import java.io.File;
 import java.util.List;
 
-// Diálogo modal para la selección y generación de reportes oficiales en formato PDF (Punto 3.2).
+// Diálogo modal para generar reportes oficiales en PDF.
 @Slf4j
 public class DialogoGeneradorReportes extends JDialog {
 
@@ -177,24 +177,6 @@ public class DialogoGeneradorReportes extends JDialog {
     }
 
     private void abrirDocumentoPdfSeguro(File archivo) {
-        if (archivo == null) return;
-        File abs = archivo.getAbsoluteFile();
-        try {
-            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
-                Desktop.getDesktop().open(abs);
-                return;
-            }
-        } catch (Exception exDesktop) {
-            log.warn("Desktop.open falló, abriendo con visor alternativo: {}", exDesktop.getMessage());
-        }
-
-        try {
-            new ProcessBuilder("cmd", "/c", "start", "msedge", "\"" + abs.getAbsolutePath() + "\"").start();
-            return;
-        } catch (Exception ignored) {}
-
-        try {
-            new ProcessBuilder("explorer.exe", "/select,", abs.getAbsolutePath()).start();
-        } catch (Exception ignored) {}
+        com.condominio.gui.util.GestorArchivosSO.abrirArchivoSeguro(archivo, this);
     }
 }

@@ -108,7 +108,7 @@ public class GlassPanel extends JPanel {
             return;
         }
 
-        // 1. PROFUNDIDAD POR CAPAS: Sombra suave simulada con trazos alfa decrecientes (Regla 3)
+        // Sombra suave simulada con trazos alfa decrecientes.
         if (conSombra && grosorSombra > 0) {
             for (int s = grosorSombra; s >= 1; s--) {
                 int alfaSombra = (int) (14 * ((float) (grosorSombra - s + 1) / grosorSombra));
@@ -126,24 +126,21 @@ public class GlassPanel extends JPanel {
 
         RoundRectangle2D formaPanel = new RoundRectangle2D.Float(x, y, w, h, radio, radio);
 
-        // 2. RELLENO DE VIDRIO ESMERILADO (Regla 2: #16202E alfa 70% + blanco alfa 6-10%)
-        // Base oscura Slate #16202E con alfa 70%
+        // Relleno de vidrio esmerilado oscuro.
         Color fondoSlate70 = new Color(0x16, 0x20, 0x2E, (int) (255 * alfaFondoBase));
         g2.setColor(fondoSlate70);
         g2.fill(formaPanel);
 
-        // Capa de tinte de vidrio: gradiente blanco neutro (8% a 4%) o acento suave (máximo 8%)
+        // Capa de tinte suave superior.
         Color colorTinteTop;
         Color colorTinteBottom;
         if (acento != null) {
-            // Tinte acento atenuado al 8% (máximo 12% por regla de diseño)
             int r = acento.getRed();
             int gr = acento.getGreen();
             int b = acento.getBlue();
             colorTinteTop = new Color(r, gr, b, (int) (255 * 0.08f));
             colorTinteBottom = new Color(255, 255, 255, (int) (255 * 0.03f));
         } else {
-            // Blanco neutro 8% en la parte superior, 4% en la inferior
             colorTinteTop = new Color(255, 255, 255, (int) (255 * 0.08f));
             colorTinteBottom = new Color(255, 255, 255, (int) (255 * 0.04f));
         }
@@ -152,10 +149,9 @@ public class GlassPanel extends JPanel {
         g2.setPaint(gradTinte);
         g2.fill(formaPanel);
 
-        // 3. BORDE DE 1 PIXEL BLANCO ALFA 15% (Regla 2)
+        // Borde perimetral translúcido.
         Color bordeBlanco15;
         if (acento != null) {
-            // Mezcla suave con el acento para realce perimetral
             int br = Math.min(255, (int) (255 * 0.6 + acento.getRed() * 0.4));
             int bg = Math.min(255, (int) (255 * 0.6 + acento.getGreen() * 0.4));
             int bb = Math.min(255, (int) (255 * 0.6 + acento.getBlue() * 0.4));
@@ -167,7 +163,7 @@ public class GlassPanel extends JPanel {
         g2.setStroke(new BasicStroke(1.0f));
         g2.draw(formaPanel);
 
-        // 4. LÍNEA SUPERIOR DE HIGHLIGHT BLANCO ALFA 8% (Regla 2)
+        // Línea superior de brillo sutil.
         int radioAtenuado = Math.max(4, radio / 2);
         int xInicioHL = x + radioAtenuado;
         int xFinHL = x + w - radioAtenuado;

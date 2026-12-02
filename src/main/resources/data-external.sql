@@ -2,12 +2,12 @@
 -- Version: 2.2.0 Corporativa
 
 -- 1. USUARIOS DEL SISTEMA (SEGURIDAD)
-INSERT INTO seguridad.usuario_sistema (username, password, rol, nombre_completo, activo)
+INSERT INTO seguridad.usuario_sistema (usuario, clave, rol, nombre_completo, activo)
 VALUES 
 ('admin', 'admin123', 'ADMINISTRADOR', 'Administrador General del Condominio', true),
 ('conserje', 'conserje123', 'CONSERJE', 'Operador de Garita y Accesos', true),
 ('residente', 'residente123', 'RESIDENTE', 'Residente Propietario Depto 101', true)
-ON CONFLICT (username) DO NOTHING;
+ON CONFLICT (usuario) DO NOTHING;
 
 -- 2. CONDOMINIO
 INSERT INTO inmuebles.condominio (id, nombre, direccion, ruc)
@@ -82,18 +82,18 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 
 -- 8. PROVEEDORES
-INSERT INTO operaciones.proveedor (id, ruc, razon_social, rubro, telefono, email)
+INSERT INTO operaciones.proveedor (id, nombre, servicio, telefono, correo)
 VALUES 
-(1, '20100123456', 'Servicios de Limpieza Brilla SAC', 'Limpieza y Aseo', '01-4455667', 'contacto@brillasac.pe'),
-(2, '20200234567', 'Seguridad Integral Protek SAC', 'Seguridad y Vigilancia', '01-2233445', 'operaciones@protek.pe'),
-(3, '20300345678', 'Mantenimiento de Ascensores Elevatech', 'Mantenimiento Electromecánico', '01-7788990', 'soporte@elevatech.pe')
+(1, 'Servicios de Limpieza Brilla SAC', 'Limpieza y Aseo', '01-4455667', 'contacto@brillasac.pe'),
+(2, 'Seguridad Integral Protek SAC', 'Seguridad y Vigilancia', '01-2233445', 'operaciones@protek.pe'),
+(3, 'Mantenimiento de Ascensores Elevatech', 'Mantenimiento Electromecánico', '01-7788990', 'soporte@elevatech.pe')
 ON CONFLICT (id) DO NOTHING;
 
 -- 9. COMUNICADOS
-INSERT INTO operaciones.comunicado (id, titulo, contenido, fecha_publicacion, categoria, autor)
+INSERT INTO operaciones.comunicado (id, titulo, mensaje, fecha_publicacion, autor)
 VALUES 
-(1, 'Asamblea General Ordinaria de Propietarios', 'Se convoca a todos los propietarios a la Asamblea General Ordinaria a llevarse a cabo el próximo viernes a las 19:30 hrs en el Salón Social.', '2026-11-01 10:00:00', 'ASAMBLEA', 'Junta Directiva'),
-(2, 'Mantenimiento Preventivo de Bombas de Agua', 'Se informa a los residentes que el corte programado por mantenimiento preventivo se realizará el día martes de 09:00 a 12:00 hrs.', '2026-11-05 08:30:00', 'MANTENIMIENTO', 'Administración')
+(1, 'Asamblea General Ordinaria de Propietarios', 'Se convoca a todos los propietarios a la Asamblea General Ordinaria a llevarse a cabo el próximo viernes a las 19:30 hrs en el Salón Social.', '2026-11-01', 'Junta Directiva'),
+(2, 'Mantenimiento Preventivo de Bombas de Agua', 'Se informa a los residentes que el corte programado por mantenimiento preventivo se realizará el día martes de 09:00 a 12:00 hrs.', '2026-11-05', 'Administración')
 ON CONFLICT (id) DO NOTHING;
 
 -- 10. VISITAS
@@ -105,12 +105,12 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 
 -- 11. CUOTAS DE MANTENIMIENTO
-INSERT INTO financiero.cuota_mantenimiento (id, monto_base, monto_final, concepto, fecha_emision, fecha_vencimiento, estado, departamento_id)
+INSERT INTO financiero.cuota_mantenimiento (id, monto_base, monto_total, fecha_emision, fecha_vencimiento, estado, departamento_id)
 VALUES 
-(1001, 150.00, 150.00, 'Cuota Ordinaria Mantenimiento Noviembre 2026', '2026-11-01', '2026-11-20', 'PAGADO', 1),
-(1002, 175.00, 175.00, 'Cuota Ordinaria Mantenimiento Noviembre 2026', '2026-11-01', '2026-11-20', 'PAGADO', 2),
-(1003, 160.00, 160.00, 'Cuota Ordinaria Mantenimiento Noviembre 2026', '2026-11-01', '2026-11-20', 'PAGADO', 3),
-(1004, 180.00, 180.00, 'Cuota Ordinaria Mantenimiento Noviembre 2026', '2026-11-01', '2026-11-20', 'PARCIAL', 4),
-(1005, 210.00, 210.00, 'Cuota Ordinaria Mantenimiento Noviembre 2026', '2026-11-01', '2026-11-20', 'PENDIENTE', 5),
-(1006, 190.00, 190.00, 'Cuota Ordinaria Mantenimiento Noviembre 2026', '2026-11-01', '2026-11-20', 'PAGADO', 6)
+(1001, 150.00, 150.00, '2026-11-01', '2026-11-20', 'PAGADO', 1),
+(1002, 175.00, 175.00, '2026-11-01', '2026-11-20', 'PAGADO', 2),
+(1003, 160.00, 160.00, '2026-11-01', '2026-11-20', 'PAGADO', 3),
+(1004, 180.00, 180.00, '2026-11-01', '2026-11-20', 'PARCIAL', 4),
+(1005, 210.00, 210.00, '2026-11-01', '2026-11-20', 'PENDIENTE', 5),
+(1006, 190.00, 190.00, '2026-11-01', '2026-11-20', 'PAGADO', 6)
 ON CONFLICT (id) DO NOTHING;

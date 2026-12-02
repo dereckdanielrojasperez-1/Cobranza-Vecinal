@@ -8,12 +8,12 @@ USE cobranza_vecinal_db;
 -- 1. TABLA: usuario_sistema
 CREATE TABLE IF NOT EXISTS usuario_sistema (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    username VARCHAR(50) NOT NULL UNIQUE,
-    password VARCHAR(255) NOT NULL,
-    rol VARCHAR(30) NOT NULL,
-    nombre_completo VARCHAR(120),
+    usuario VARCHAR(50) NOT NULL UNIQUE,
+    clave VARCHAR(100) NOT NULL,
+    rol VARCHAR(20) NOT NULL,
+    nombre_completo VARCHAR(100),
     activo BOOLEAN DEFAULT TRUE,
-    INDEX idx_user_username (username)
+    INDEX idx_user_usuario (usuario)
 ) ENGINE=InnoDB;
 
 -- 2. TABLA: usuario (Base de Personas)
@@ -101,7 +101,8 @@ CREATE TABLE IF NOT EXISTS area_comun (
 -- 10. TABLA: estacionamiento
 CREATE TABLE IF NOT EXISTS estacionamiento (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    codigo VARCHAR(50) NOT NULL,
+    numero VARCHAR(50) NOT NULL,
+    tipo VARCHAR(50),
     departamento_id BIGINT,
     CONSTRAINT fk_estac_depto FOREIGN KEY (departamento_id) REFERENCES departamento(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
@@ -109,7 +110,8 @@ CREATE TABLE IF NOT EXISTS estacionamiento (
 -- 11. TABLA: deposito
 CREATE TABLE IF NOT EXISTS deposito (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    codigo VARCHAR(50) NOT NULL,
+    numero VARCHAR(50) NOT NULL,
+    metros_cuadrados DOUBLE,
     departamento_id BIGINT,
     CONSTRAINT fk_depo_depto FOREIGN KEY (departamento_id) REFERENCES departamento(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
@@ -175,28 +177,25 @@ CREATE TABLE IF NOT EXISTS incidente (
 CREATE TABLE IF NOT EXISTS comunicado (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     titulo VARCHAR(200) NOT NULL,
-    contenido TEXT NOT NULL,
-    fecha_publicacion DATETIME DEFAULT CURRENT_TIMESTAMP,
-    categoria VARCHAR(50) DEFAULT 'GENERAL',
+    mensaje TEXT NOT NULL,
+    fecha_publicacion DATE,
     autor VARCHAR(100) DEFAULT 'Administración'
 ) ENGINE=InnoDB;
 
 -- 18. TABLA: proveedor
 CREATE TABLE IF NOT EXISTS proveedor (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    ruc VARCHAR(20) NOT NULL UNIQUE,
-    razon_social VARCHAR(200) NOT NULL,
-    rubro VARCHAR(100),
+    nombre VARCHAR(200) NOT NULL,
+    servicio VARCHAR(100),
     telefono VARCHAR(30),
-    email VARCHAR(120)
+    correo VARCHAR(120)
 ) ENGINE=InnoDB;
 
 -- 19. TABLA: cuota_mantenimiento
 CREATE TABLE IF NOT EXISTS cuota_mantenimiento (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     monto_base DOUBLE NOT NULL,
-    monto_final DOUBLE NOT NULL,
-    concepto VARCHAR(255) DEFAULT 'Cuota Ordinaria Mantenimiento',
+    monto_total DOUBLE NOT NULL,
     fecha_emision DATE,
     fecha_vencimiento DATE,
     estado VARCHAR(50) DEFAULT 'PENDIENTE',
@@ -236,14 +235,14 @@ CREATE TABLE IF NOT EXISTS gasto_agua (
 CREATE TABLE IF NOT EXISTS gasto_luz (
     id BIGINT PRIMARY KEY,
     consumo_kwh DOUBLE,
-    tarifa_unitaria DOUBLE,
+    tarifa_por_kwh DOUBLE,
     CONSTRAINT fk_gluz_base FOREIGN KEY (id) REFERENCES gasto_comun(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS gasto_limpieza (
     id BIGINT PRIMARY KEY,
-    area_atendida VARCHAR(150),
-    personal_asignado VARCHAR(150),
+    contrato_empresa VARCHAR(150),
+    personal_asignado INT,
     CONSTRAINT fk_glimp_base FOREIGN KEY (id) REFERENCES gasto_comun(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 

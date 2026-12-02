@@ -81,7 +81,7 @@ public class DialogoLogin extends JDialog {
         panelCabecera.add(etiquetaSubtitulo);
         panelContenedor.add(panelCabecera, BorderLayout.NORTH);
 
-        // Tarjeta Central con Formulario estilo GlassPanel (Regla 2)
+        // Tarjeta central de acceso.
         GlassPanel panelTarjeta = new GlassPanel(new GridBagLayout(), 24, EstilosUI.DORADO_PRINCIPAL, true);
         panelTarjeta.setBorder(new EmptyBorder(20, 20, 16, 20));
 

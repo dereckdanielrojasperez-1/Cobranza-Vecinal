@@ -84,6 +84,13 @@ public class PanelPortalResidente extends JPanel {
         setLayout(new BorderLayout());
     }
 
+    // Refresca en tiempo real las tablas del portal del residente desde la base de datos.
+    public void refrescarDatosPortal() {
+        cargarDatosCuotas();
+        cargarDatosReservas();
+        cargarDatosIncidencias();
+    }
+
     // 1. PESTAÑA: MIS CUOTAS Y PAGOS (PORTAL FINANCIERO DEL VECINO)
 
     public JPanel crearPanelCuotasYPagos() {

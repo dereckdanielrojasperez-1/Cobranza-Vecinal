@@ -395,12 +395,16 @@ public class ChatbotAdminStrategy implements IEstrategiaChatbot {
 
         if (cuotas != null) {
             for (CuotaDTO c : cuotas) {
-                double montoCuota = c.getMontoFinal() != null ? c.getMontoFinal() : (c.getMontoBase() != null ? c.getMontoBase() : 0.0);
+                double base = c.getMontoBase() != null ? c.getMontoBase() : 0.0;
+                double saldo = c.getMontoFinal() != null ? c.getMontoFinal() : base;
                 if ("PAGADO".equalsIgnoreCase(c.getEstado())) {
-                    totalRecaudado += montoCuota;
+                    totalRecaudado += (saldo > 0.001) ? saldo : base;
                     pagadas++;
                 } else {
-                    totalPorCobrar += montoCuota;
+                    if ("PARCIAL".equalsIgnoreCase(c.getEstado()) && base > saldo) {
+                        totalRecaudado += (base - saldo);
+                    }
+                    totalPorCobrar += saldo;
                     pendientes++;
                 }
             }
@@ -453,8 +457,26 @@ public class ChatbotAdminStrategy implements IEstrategiaChatbot {
         if (fachada == null) {
             return RespuestaChatbotDTO.builder().textoRespuesta("Fachada no disponible.").tipo(TipoRespuestaChatbot.TEXTO).build();
         }
+        Double montoExplicit = extraerMontoExplicito(comando);
+        if (montoExplicit != null && montoExplicit <= 0) {
+            return RespuestaChatbotDTO.builder()
+                    .textoRespuesta("Validación rechazada: el monto de la cuota debe ser mayor a cero.")
+                    .tipo(TipoRespuestaChatbot.TEXTO)
+                    .build();
+        }
         String depto = extraerNumeroDepartamento(comando, "102");
-        double monto = extraerMonto(comando, 200.0);
+        double monto = (montoExplicit != null) ? montoExplicit : extraerMonto(comando, 200.0);
+
+        List<InmuebleDTO> inmuebles = fachada.listarInmuebles();
+        if (inmuebles != null && !inmuebles.isEmpty()) {
+            boolean deptoExiste = inmuebles.stream().anyMatch(i -> depto.equalsIgnoreCase(i.getNumero()));
+            if (!deptoExiste) {
+                return RespuestaChatbotDTO.builder()
+                        .textoRespuesta("Validación en BD fallida: el Departamento '" + depto + "' no existe en el padrón registrado.")
+                        .tipo(TipoRespuestaChatbot.TEXTO)
+                        .build();
+            }
+        }
 
         try {
             CuotaDTO nuevaCuota = fachada.emitirNuevaCuota(depto, monto, LocalDate.now().plusDays(15));
@@ -479,27 +501,80 @@ public class ChatbotAdminStrategy implements IEstrategiaChatbot {
         if (fachada == null) {
             return RespuestaChatbotDTO.builder().textoRespuesta("Fachada no disponible.").tipo(TipoRespuestaChatbot.TEXTO).build();
         }
-        double monto = extraerMonto(comando, 150.0);
-        Long idCuota = extraerId(comando, 1001L);
+        Double montoExplicit = extraerMontoExplicito(comando);
+        if (montoExplicit != null && montoExplicit <= 0) {
+            return RespuestaChatbotDTO.builder()
+                    .textoRespuesta("Validación rechazada: el monto a pagar debe ser mayor a cero.")
+                    .tipo(TipoRespuestaChatbot.TEXTO)
+                    .build();
+        }
+
+        double monto = (montoExplicit != null) ? montoExplicit : extraerMonto(comando, 150.0);
+        Long idCuota = extraerId(comando, null);
+        String deptoRef = extraerNumeroDepartamento(comando, null);
+
+        List<CuotaDTO> cuotas = fachada.listarCuotas();
+        CuotaDTO cuotaObjetivo = null;
+        if (idCuota != null && cuotas != null) {
+            final Long buscado = idCuota;
+            cuotaObjetivo = cuotas.stream().filter(c -> buscado.equals(c.getIdCuota())).findFirst().orElse(null);
+            if (cuotaObjetivo == null) {
+                return RespuestaChatbotDTO.builder()
+                        .textoRespuesta("Validación en BD fallida: la cuota #" + idCuota + " no existe en la base de datos.")
+                        .tipo(TipoRespuestaChatbot.TEXTO)
+                        .build();
+            }
+        } else if (deptoRef != null && cuotas != null) {
+            cuotaObjetivo = cuotas.stream()
+                    .filter(c -> deptoRef.equalsIgnoreCase(c.getNumeroDepartamento()) && !"PAGADO".equalsIgnoreCase(c.getEstado()))
+                    .findFirst()
+                    .orElse(null);
+            if (cuotaObjetivo == null) {
+                return RespuestaChatbotDTO.builder()
+                        .textoRespuesta("Validación en BD: el Departamento " + deptoRef + " no tiene cuotas pendientes de pago.")
+                        .tipo(TipoRespuestaChatbot.TEXTO)
+                        .build();
+            }
+            idCuota = cuotaObjetivo.getIdCuota();
+        } else if (idCuota == null && cuotas != null) {
+            cuotaObjetivo = cuotas.stream()
+                    .filter(c -> !"PAGADO".equalsIgnoreCase(c.getEstado()))
+                    .findFirst()
+                    .orElse(null);
+            idCuota = (cuotaObjetivo != null) ? cuotaObjetivo.getIdCuota() : 1001L;
+        }
+        if (idCuota == null) {
+            idCuota = 1001L;
+        }
+
+        if (cuotaObjetivo != null && cuotaObjetivo.getMontoFinal() != null && monto > cuotaObjetivo.getMontoFinal() + 0.001) {
+            return RespuestaChatbotDTO.builder()
+                    .textoRespuesta(String.format("Validación rechazada: S/ %.2f excede el saldo pendiente (S/ %.2f) de la cuota #%d.",
+                            monto, cuotaObjetivo.getMontoFinal(), idCuota))
+                    .tipo(TipoRespuestaChatbot.TEXTO)
+                    .build();
+        }
 
         try {
             boolean exito = fachada.procesarPagoConRepositorio(idCuota, monto, "CHAT-BOT-" + System.currentTimeMillis() % 10000);
             if (exito) {
+                String deptoMsg = (cuotaObjetivo != null && cuotaObjetivo.getNumeroDepartamento() != null)
+                        ? cuotaObjetivo.getNumeroDepartamento() : (deptoRef != null ? deptoRef : "101");
+                String comprobanteBridge = fachada.emitirReciboBridge(deptoMsg, "Residente Depto " + deptoMsg, monto, 0.0, false, false);
                 return RespuestaChatbotDTO.builder()
                         .textoRespuesta("Acción CRUD completada: Pago de S/ " + String.format("%.2f", monto) +
-                                " registrado y conciliado con éxito para la cuota #" + idCuota + ". " +
-                                "Puede solicitar: 'generar voucher de pago'.")
+                                " registrado y conciliado en BD para la cuota #" + idCuota + " (Depto " + deptoMsg + ").\n" +
+                                comprobanteBridge)
                         .tipo(TipoRespuestaChatbot.ACCION_CRUD)
                         .comandoEjecutado("REGISTRAR_PAGO")
                         .reproducirAudio(true)
-                        .sugerenciasAccion(Arrays.asList("Generar voucher de pago Depto 101", "Auditar recaudación y morosidad", "Exportar reporte a PDF"))
-                        .build();
-            } else {
-                return RespuestaChatbotDTO.builder()
-                        .textoRespuesta("La cuota #" + idCuota + " ya se encuentra pagada o no pudo procesarse.")
-                        .tipo(TipoRespuestaChatbot.TEXTO)
+                        .sugerenciasAccion(Arrays.asList("Generar voucher Depto " + deptoMsg, "Auditar recaudación y morosidad", "Exportar reporte a PDF"))
                         .build();
             }
+            return RespuestaChatbotDTO.builder()
+                    .textoRespuesta("La cuota #" + idCuota + " ya se encuentra pagada o no pudo procesarse.")
+                    .tipo(TipoRespuestaChatbot.TEXTO)
+                    .build();
         } catch (Exception ex) {
             return RespuestaChatbotDTO.builder()
                     .textoRespuesta("Error al registrar el pago: " + ex.getMessage())
@@ -539,8 +614,24 @@ public class ChatbotAdminStrategy implements IEstrategiaChatbot {
         return porDefecto;
     }
 
+    private Double extraerMontoExplicito(String texto) {
+        if (texto == null) return null;
+        Matcher m = Pattern.compile("(?:monto|s/|soles|por)\\s*(-?\\d+(?:\\.\\d{1,2})?)", Pattern.CASE_INSENSITIVE).matcher(texto);
+        if (m.find()) {
+            try {
+                return Double.parseDouble(m.group(1));
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
     private double extraerMonto(String texto, double porDefecto) {
-        Matcher m = Pattern.compile("(?:monto|s/|soles|por)?\\s*(\\d+(?:\\.\\d{1,2})?)").matcher(texto);
+        Double explicito = extraerMontoExplicito(texto);
+        if (explicito != null) {
+            return explicito;
+        }
+        Matcher m = Pattern.compile("(\\d+(?:\\.\\d{1,2})?)").matcher(texto);
         if (m.find()) {
             try {
                 return Double.parseDouble(m.group(1));

@@ -149,7 +149,7 @@ public class PanelCobranzas extends JPanel {
 
         btnDesborde = new JButton("...");
         EstilosUI.estilizarBotonSecundario(btnDesborde, EstilosUI.ACENTO_COBRANZAS);
-        btnDesborde.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        btnDesborde.setFont(new Font("Segoe UI", Font.BOLD, 14));
         btnDesborde.setPreferredSize(new Dimension(38, 32));
         btnDesborde.setToolTipText("Más acciones administrativas y reportes del módulo (Desborde)");
         btnDesborde.addActionListener(e -> mostrarMenuDesborde(btnDesborde, 0, btnDesborde.getHeight()));

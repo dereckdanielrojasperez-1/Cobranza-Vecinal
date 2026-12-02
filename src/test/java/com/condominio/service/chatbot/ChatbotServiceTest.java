@@ -367,4 +367,42 @@ public class ChatbotServiceTest {
         assertNotNull(respCalc);
         assertTrue(respCalc.getTextoRespuesta().contains("2400.00"));
     }
+
+    @Test
+    @DisplayName("Validación en tiempo real de datos ingresados e integración Bridge y Memento")
+    public void testValidacionTiempoRealYPatronesBridgeMemento() {
+        // Rechazo de DNI inválido en garita
+        RespuestaChatbotDTO respDniInvalido = chatbotService.procesarMensaje(
+                "registrar visita Mario dni 123 depto 101", RolUsuario.CONSERJE, "101"
+        );
+        assertNotNull(respDniInvalido);
+        assertTrue(respDniInvalido.getTextoRespuesta().contains("Validación de Garita fallida"));
+
+        // Rechazo de monto negativo en cobranza
+        RespuestaChatbotDTO respMontoNegativo = chatbotService.procesarMensaje(
+                "registrar pago depto 101 monto -50", RolUsuario.ADMINISTRADOR, "101"
+        );
+        assertNotNull(respMontoNegativo);
+        assertTrue(respMontoNegativo.getTextoRespuesta().contains("Validación rechazada"));
+
+        // Pago válido por departamento usando Bridge para emitir comprobante
+        RespuestaChatbotDTO respPagoDepto = chatbotService.procesarMensaje(
+                "registrar pago depto 101 monto 100", RolUsuario.ADMINISTRADOR, "101"
+        );
+        assertNotNull(respPagoDepto);
+        assertEquals(TipoRespuestaChatbot.ACCION_CRUD, respPagoDepto.getTipo());
+        assertTrue(respPagoDepto.getTextoRespuesta().contains("Depto 101"));
+
+        // Consulta de validación y sincronización en vivo
+        RespuestaChatbotDTO respValidar = chatbotService.procesarMensaje(
+                "validar sincronizacion bd", RolUsuario.ADMINISTRADOR, "101"
+        );
+        assertNotNull(respValidar);
+        assertTrue(respValidar.getTextoRespuesta().contains("SINCRONIZACION ACTIVA EN TIEMPO REAL"));
+
+        // Verificación directa de Bridge en fachada
+        String recibo = fachada.emitirReciboBridge("101", "Carlos", 100.0, 0.0, true, true);
+        assertTrue(recibo.contains("[CANAL EMAIL]"));
+        assertNotNull(fachada.getCuotaCaretaker());
+    }
 }

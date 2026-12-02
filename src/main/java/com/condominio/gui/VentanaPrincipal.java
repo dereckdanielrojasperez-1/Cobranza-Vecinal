@@ -4,7 +4,9 @@ import com.condominio.gui.paneles.PanelCobranzas;
 import com.condominio.gui.paneles.PanelControl;
 import com.condominio.gui.paneles.PanelInmuebles;
 import com.condominio.gui.paneles.PanelOperaciones;
+import com.condominio.gui.paneles.PanelPortalResidente;
 import com.condominio.gui.paneles.PanelResidentes;
+import com.condominio.gui.util.AuditorVisual;
 import com.condominio.gui.util.ChipIcono;
 import com.condominio.gui.util.ConstantesUI;
 import com.condominio.gui.util.EstilosUI;
@@ -13,14 +15,15 @@ import com.condominio.gui.util.RielIconosLateral;
 import com.condominio.modelo.seguridad.RolUsuario;
 import com.condominio.modelo.seguridad.SesionActual;
 import com.condominio.patrones.facade.CobranzaFachada;
+import com.condominio.patrones.observer.ObservadorCobranza;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 
-// Interfaz gráfica principal del sistema "Cobranza Vecinal".
-public class VentanaPrincipal extends JFrame {
+// Interfaz gráfica principal de Cobranza Vecinal.
+public class VentanaPrincipal extends JFrame implements ObservadorCobranza {
 
     private final CobranzaFachada fachadaCobranza;
     private final com.condominio.gui.animacion.AnimadorSubrayado animadorSubrayado = new com.condominio.gui.animacion.AnimadorSubrayado();
@@ -33,6 +36,7 @@ public class VentanaPrincipal extends JFrame {
     private JLabel lblSaludoUsuario;
     private JLabel lblSubtituloModulo;
     private PanelControl panelControlRef;
+    private PanelPortalResidente portalResidenteRef;
 
     private com.condominio.service.chatbot.IChatbotService chatbotService;
     private com.condominio.gui.animacion.SpotlightTutorialOverlay overlayTutorial;
@@ -42,7 +46,7 @@ public class VentanaPrincipal extends JFrame {
     private JLabel pildoraPoliticasRef;
     private JButton btnChatbotRef;
 
-    // Acentos cromáticos por orden de pestaña (Punto 2.1)
+    // Acentos cromáticos por módulo.
     private static final Color[] ACENTOS_PESTANAS = {
             EstilosUI.DORADO_PRINCIPAL,   // Pestaña 0: Panel de Control (Dorado #E8A33D)
             EstilosUI.ACENTO_INMUEBLES,   // Pestaña 1: Inmuebles (Menta #58C99A)
@@ -71,6 +75,62 @@ public class VentanaPrincipal extends JFrame {
         this.overlayTutorial = new com.condominio.gui.animacion.SpotlightTutorialOverlay(this);
         configurarVentana();
         inicializarComponentes();
+        if (this.fachadaCobranza.getGestorNotificaciones() != null) {
+            this.fachadaCobranza.getGestorNotificaciones().suscribir(this);
+        }
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosed(java.awt.event.WindowEvent e) {
+                if (panelControlRef != null) {
+                    panelControlRef.desuscribir();
+                }
+                if (fachadaCobranza.getGestorNotificaciones() != null) {
+                    fachadaCobranza.getGestorNotificaciones().desuscribir(VentanaPrincipal.this);
+                }
+            }
+        });
+        if (Boolean.getBoolean("visual.audit")) {
+            SwingUtilities.invokeLater(() -> AuditorVisual.ejecutarAuditoria(this));
+        }
+    }
+
+    @Override
+    public void actualizar(String mensaje) {
+        if (!GraphicsEnvironment.isHeadless()) {
+            SwingUtilities.invokeLater(() -> refrescarPanelesVisibles(false));
+        }
+    }
+
+    // Sincroniza en tiempo real el módulo visible en pantalla con la base de datos.
+    public void refrescarModuloActivo() {
+        if (!GraphicsEnvironment.isHeadless()) {
+            SwingUtilities.invokeLater(() -> refrescarPanelesVisibles(true));
+        }
+    }
+
+    private void refrescarPanelesVisibles(boolean incluirDashboard) {
+        if (incluirDashboard && panelControlRef != null && panelControlRef.isVisible()) {
+            panelControlRef.actualizarDatos();
+        }
+        if (panelCards != null) {
+            for (Component comp : panelCards.getComponents()) {
+                if (!comp.isVisible()) continue;
+                if (comp instanceof com.condominio.gui.paneles.PanelVisitas pv) {
+                    pv.cargarDatosTabla();
+                } else if (comp instanceof com.condominio.gui.paneles.PanelResidentes pr) {
+                    pr.cargarDatosTabla();
+                } else if (comp instanceof com.condominio.gui.paneles.PanelOperaciones po) {
+                    po.cargarDatosTabla();
+                } else if (comp instanceof com.condominio.gui.paneles.PanelCobranzas pc) {
+                    pc.cargarDatosTabla();
+                } else if (comp instanceof com.condominio.gui.paneles.PanelInmuebles pi) {
+                    pi.cargarDatosTabla();
+                }
+            }
+        }
+        if (portalResidenteRef != null) {
+            portalResidenteRef.refrescarDatosPortal();
+        }
     }
 
     public VentanaPrincipal() {
@@ -141,7 +201,7 @@ public class VentanaPrincipal extends JFrame {
             g2.setPaint(gp);
             g2.fillRect(0, 0, w, h);
 
-            // 2. Glow radial suave del acento del módulo activo (alfa 8%, máximo 12% - Regla 1)
+            // Glow radial suave del acento del módulo activo.
             int radioGlow = Math.min(w, h);
             float[] dist = {0.0f, 0.45f, 1.0f};
             Color cGlowCentro = new Color(acentoModulo.getRed(), acentoModulo.getGreen(), acentoModulo.getBlue(), (int) (255 * 0.08f));
@@ -180,11 +240,11 @@ public class VentanaPrincipal extends JFrame {
         JPanel panelAreaPrincipal = new JPanel(new BorderLayout());
         panelAreaPrincipal.setOpaque(false);
 
-        // 1.1 Header superior con saludo personalizado estilo referencia "Hello, Jack!" (Regla 5)
+        // Encabezado superior con saludo personalizado.
         JPanel panelEncabezado = crearEncabezadoModerno();
         panelAreaPrincipal.add(panelEncabezado, BorderLayout.NORTH);
 
-        // 1.2 Contenedor central con CardLayout (Cero saturación, sub-interfaces directas)
+        // Contenedor central con CardLayout.
         layoutCards = new CardLayout();
         panelCards = new JPanel(layoutCards);
         panelCards.setOpaque(false);
@@ -193,14 +253,13 @@ public class VentanaPrincipal extends JFrame {
 
         panelAreaPrincipal.add(panelCards, BorderLayout.CENTER);
 
-        // 1.3 Barra de estado inferior corporativa
+        // Barra de estado inferior.
         JPanel panelBarraEstado = crearBarraEstadoInferior();
         panelAreaPrincipal.add(panelBarraEstado, BorderLayout.SOUTH);
 
         panelCanvas.add(panelAreaPrincipal, BorderLayout.CENTER);
 
-        // 2. BARRA DE NAVEGACIÓN LATERAL (RIEL VERTICAL DE ICONOS - REGLA 4)
-
+        // Barra de navegación lateral.
         rielLateral = new RielIconosLateral(
                 this::alSeleccionarModuloRiel,
                 this::mostrarDialogoComunicados,
@@ -256,7 +315,7 @@ public class VentanaPrincipal extends JFrame {
             }
         }
 
-        // Invalidar caché del fondo para aplicar el suave glow cromático del módulo activo (Regla 1)
+        // Invalidar caché de fondo para aplicar el acento del módulo activo.
         bufferFondoCache = null;
         repaint();
     }
@@ -281,26 +340,16 @@ public class VentanaPrincipal extends JFrame {
             panelCards.add(new PanelCobranzas(this.fachadaCobranza), "CARD_COBRANZAS");
             panelCards.add(new PanelOperaciones(this.fachadaCobranza), "CARD_OPERACIONES");
 
-            addWindowListener(new java.awt.event.WindowAdapter() {
-                @Override
-                public void windowClosed(java.awt.event.WindowEvent e) {
-                    if (panelControlRef != null) {
-                        panelControlRef.desuscribir();
-                    }
-                }
-            });
-
         } else if (SesionActual.esConserje()) {
             panelCards.add(new PanelOperaciones(this.fachadaCobranza), "CARD_OPERACIONES");
             panelCards.add(new com.condominio.gui.paneles.PanelVisitas(this.fachadaCobranza), "CARD_VISITAS");
             panelCards.add(new PanelResidentes(this.fachadaCobranza), "CARD_RESIDENTES");
 
         } else {
-            com.condominio.gui.paneles.PanelPortalResidente portal =
-                    new com.condominio.gui.paneles.PanelPortalResidente(this.fachadaCobranza, "101");
-            panelCards.add(portal.crearPanelCuotasYPagos(), "CARD_CUOTAS");
-            panelCards.add(portal.crearPanelReservas(), "CARD_RESERVAS");
-            panelCards.add(portal.crearPanelIncidencias(), "CARD_REPORTES");
+            portalResidenteRef = new com.condominio.gui.paneles.PanelPortalResidente(this.fachadaCobranza, "101");
+            panelCards.add(portalResidenteRef.crearPanelCuotasYPagos(), "CARD_CUOTAS");
+            panelCards.add(portalResidenteRef.crearPanelReservas(), "CARD_RESERVAS");
+            panelCards.add(portalResidenteRef.crearPanelIncidencias(), "CARD_REPORTES");
         }
     }
 
@@ -332,7 +381,7 @@ public class VentanaPrincipal extends JFrame {
         panelIzquierdo.add(lblSubtituloModulo, BorderLayout.SOUTH);
         header.add(panelIzquierdo, BorderLayout.WEST);
 
-        // Lado Derecho: Buscador global tipo vidrio + iconos de notificación y ayuda + badges (Regla 5)
+        // Buscador global y barra de acciones rápidas.
         JPanel panelDerecho = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 2));
         panelDerecho.setOpaque(false);
 
@@ -409,7 +458,7 @@ public class VentanaPrincipal extends JFrame {
         panelBuscador.add(txtBuscarGlobal);
         panelDerecho.add(panelBuscador);
 
-        // Icono de Notificaciones en chip de vidrio (Regla 5)
+        // Icono de notificaciones.
         JButton btnNotif = new JButton();
         btnNotif.setFocusPainted(false);
         btnNotif.setContentAreaFilled(false);
@@ -439,7 +488,7 @@ public class VentanaPrincipal extends JFrame {
         btnChatbotRef.addActionListener(e -> mostrarDialogoChatbot());
         panelDerecho.add(btnChatbotRef);
 
-        // Icono de Ayuda / Soporte en chip de vidrio (Regla 5)
+        // Icono de ayuda y soporte.
         JButton btnAyuda = new JButton();
         btnAyuda.setFocusPainted(false);
         btnAyuda.setContentAreaFilled(false);
@@ -459,6 +508,10 @@ public class VentanaPrincipal extends JFrame {
         JMenuItem itemTutorial = EstilosUI.crearItemMenuOscuro("Modo Instructivo (Tutorial Guiado)", EstilosUI.TEXTO_PRINCIPAL, new Color(0x38, 0xBD, 0xF8));
         itemTutorial.addActionListener(e -> iniciarModoInstructivo());
         menuAyuda.add(itemTutorial);
+
+        JMenuItem itemAuditoria = EstilosUI.crearItemMenuOscuro("Auditoría Visual y Estética", EstilosUI.TEXTO_PRINCIPAL, EstilosUI.VERDE_EXITO);
+        itemAuditoria.addActionListener(e -> AuditorVisual.ejecutarAuditoria(this));
+        menuAyuda.add(itemAuditoria);
 
         JMenuItem itemAcerca = EstilosUI.crearItemMenuOscuro("Acerca de Cobranza Vecinal", EstilosUI.TEXTO_PRINCIPAL, EstilosUI.AZUL_INFO);
         itemAcerca.addActionListener(e -> mostrarDialogoAcercaDe());
@@ -598,7 +651,8 @@ public class VentanaPrincipal extends JFrame {
         panelEstadoIzquierda.add(crearIndicadorEstado("Fachada Lista", new Color(0x4D, 0xA3, 0xFF)));
 
         String perfilActivo = System.getProperty("spring.profiles.active", "dev");
-        String textoMotor = ("external".equalsIgnoreCase(perfilActivo) || "prod".equalsIgnoreCase(perfilActivo)) ? "PostgreSQL / Externa" : "H2 Storage";
+        String textoMotor = ("external".equalsIgnoreCase(perfilActivo) || "prod".equalsIgnoreCase(perfilActivo))
+                ? "PostgreSQL 18 (En Línea)" : "H2 Local Storage";
         JLabel indStorage = crearIndicadorEstado(textoMotor, new Color(0xE8, 0xC5, 0x47));
         indStorage.setCursor(new Cursor(Cursor.HAND_CURSOR));
         indStorage.setToolTipText("Haga clic para ver o configurar Base de Datos Externa (PostgreSQL / MySQL)");
@@ -840,7 +894,10 @@ public class VentanaPrincipal extends JFrame {
         tarjetaInfo.setLayout(new BorderLayout(0, 8));
         tarjetaInfo.setBorder(new EmptyBorder(14, 16, 14, 16));
 
-        JTextArea txt = new JTextArea(ConstantesUI.MENSAJE_ACERCA_DE);
+        String perfilBD = System.getProperty("spring.profiles.active", "dev");
+        String motorBD = ("external".equalsIgnoreCase(perfilBD) || "prod".equalsIgnoreCase(perfilBD))
+                ? "PostgreSQL 18 (Sincronizado en tiempo real)" : "H2 Local Storage";
+        JTextArea txt = new JTextArea(ConstantesUI.MENSAJE_ACERCA_DE + "\n\nMotor activo: " + motorBD);
         txt.setEditable(false);
         txt.setOpaque(false);
         txt.setFont(EstilosUI.FUENTE_TEXTO);
@@ -898,12 +955,6 @@ public class VentanaPrincipal extends JFrame {
     // Abre el diálogo de configuración de políticas y parámetros operacionales del condominio.
     public void mostrarDialogoConfiguracion() {
         DialogoConfiguracionCondominio dialogo = new DialogoConfiguracionCondominio(this, this.fachadaCobranza);
-        dialogo.setVisible(true);
-    }
-
-    // Abre el catálogo interactivo de los 15 patrones GoF implementados en el sistema.
-    public void mostrarDialogoCatalogoPatrones() {
-        DialogoCatalogoPatrones dialogo = new DialogoCatalogoPatrones(this);
         dialogo.setVisible(true);
     }
 
@@ -1048,7 +1099,7 @@ public class VentanaPrincipal extends JFrame {
         });
     }
 
-    // COMPONENTES DECORATIVOS Y UTILITARIOS (SIN EMOJIS)
+    // Componentes utilitarios de la ventana principal.
 
     private JLabel crearPildoraPastel(String texto, Color colorFondo, Color colorTexto, Color colorBorde) {
         JLabel etiqueta = new JLabel(texto) {
@@ -1216,7 +1267,7 @@ public class VentanaPrincipal extends JFrame {
                 gGlint.dispose();
             }
 
-            // Subtítulo completo sin emojis ni truncamiento
+            // Subtítulo corporativo.
             grafico.setFont(new Font("Segoe UI", Font.PLAIN, 12));
             grafico.setColor(EstilosUI.TEXTO_SECUNDARIO);
             grafico.drawString(subtitulo, 0, baseLineY + 16);

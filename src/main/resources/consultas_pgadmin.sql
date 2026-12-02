@@ -35,8 +35,7 @@ SELECT
     t.nombre AS torre,
     e.nombre AS edificio,
     u.nombre || ' ' || u.apellidos AS propietario,
-    c.concepto,
-    c.monto_final,
+    c.monto_total AS deuda_actual,
     c.fecha_vencimiento,
     c.estado
 FROM financiero.cuota_mantenimiento c
@@ -53,7 +52,7 @@ SELECT
     t.nombre AS torre,
     u.nombre || ' ' || u.apellidos AS propietario,
     u.telefono,
-    c.monto_final AS deuda,
+    c.monto_total AS deuda,
     c.fecha_vencimiento,
     c.estado
 FROM financiero.cuota_mantenimiento c
@@ -159,10 +158,9 @@ ORDER BY r.fecha_reserva, r.hora_inicio;
 SELECT 
     c.id,
     c.titulo,
-    c.categoria,
     c.autor,
     c.fecha_publicacion,
-    c.contenido
+    c.mensaje
 FROM operaciones.comunicado c
 ORDER BY c.fecha_publicacion DESC;
 
@@ -180,29 +178,29 @@ ORDER BY i.fecha DESC;
 -- 5. MODULO DE SEGURIDAD: Cuentas de usuario y roles de acceso
 SELECT 
     id,
-    username,
+    usuario,
     rol,
     nombre_completo,
     CASE WHEN activo THEN 'ACTIVO' ELSE 'INACTIVO' END AS estado_cuenta
 FROM seguridad.usuario_sistema
-ORDER BY rol, username;
+ORDER BY rol, usuario;
 
 
 -- 6. CONSULTAS ANALITICAS Y ESTADISTICAS PARA ADMINISTRACION
 -- 6.1 Total recaudado vs. Total pendiente de cobro
 SELECT 
     COUNT(*) AS total_cuotas,
-    SUM(CASE WHEN estado = 'PAGADO' THEN monto_final ELSE 0 END) AS total_recaudado,
-    SUM(CASE WHEN estado IN ('PENDIENTE', 'PARCIAL') THEN monto_final ELSE 0 END) AS total_por_cobrar,
-    ROUND((SUM(CASE WHEN estado = 'PAGADO' THEN monto_final ELSE 0 END)::numeric / 
-           NULLIF(SUM(monto_final), 0)::numeric) * 100, 2) AS porcentaje_efectividad_cobranza
+    SUM(CASE WHEN estado = 'PAGADO' THEN monto_base ELSE 0 END) AS total_recaudado,
+    SUM(CASE WHEN estado IN ('PENDIENTE', 'PARCIAL') THEN monto_total ELSE 0 END) AS total_por_cobrar,
+    ROUND((SUM(CASE WHEN estado = 'PAGADO' THEN monto_base ELSE 0 END)::numeric / 
+           NULLIF(SUM(monto_base), 0)::numeric) * 100, 2) AS porcentaje_efectividad_cobranza
 FROM financiero.cuota_mantenimiento;
 
 -- 6.2 Resumen de cuotas por torre
 SELECT 
     t.nombre AS torre,
     COUNT(c.id) AS numero_cuotas,
-    SUM(c.monto_final) AS monto_total_emitido,
+    SUM(c.monto_base) AS monto_total_emitido,
     SUM(CASE WHEN c.estado = 'PAGADO' THEN 1 ELSE 0 END) AS pagadas,
     SUM(CASE WHEN c.estado <> 'PAGADO' THEN 1 ELSE 0 END) AS pendientes
 FROM financiero.cuota_mantenimiento c

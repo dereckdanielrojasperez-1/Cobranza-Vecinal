@@ -254,10 +254,29 @@ public class ChatbotOperativoStrategy implements IEstrategiaChatbot {
             return RespuestaChatbotDTO.builder().textoRespuesta("Fachada no disponible.").tipo(TipoRespuestaChatbot.TEXTO).build();
         }
 
+        Matcher mDniInvalido = Pattern.compile("dni\\s*([^\\s]+)", Pattern.CASE_INSENSITIVE).matcher(comando);
+        if (mDniInvalido.find() && !mDniInvalido.group(1).matches("\\d{8}")) {
+            return RespuestaChatbotDTO.builder()
+                    .textoRespuesta("Validación de Garita fallida: el DNI '" + mDniInvalido.group(1) + "' es inválido (debe contener exactamente 8 dígitos).")
+                    .tipo(TipoRespuestaChatbot.TEXTO)
+                    .build();
+        }
+
         String nombre = extraerPatron(comando, "(?:visita|a|sr\\.?|sra\\.?)\\s+([a-zA-ZáéíóúÁÉÍÓÚñÑ\\s]+?)(?:\\s+dni|\\s+depto|\\s+motivo|$)", "Visitante Particular");
         String dni = extraerPatron(comando, "dni\\s*([0-9]{8})", "76543210");
         String depto = extraerPatron(comando, "(?:depto|departamento)\\s*([a-zA-Z0-9]+)", "101");
         String motivo = extraerPatron(comando, "motivo\\s*([a-zA-Z0-9\\s]+)", "Gestión personal / entrega");
+
+        List<com.condominio.dto.InmuebleDTO> inmuebles = fachada.listarInmuebles();
+        if (inmuebles != null && !inmuebles.isEmpty()) {
+            boolean deptoExiste = inmuebles.stream().anyMatch(i -> depto.equalsIgnoreCase(i.getNumero()));
+            if (!deptoExiste) {
+                return RespuestaChatbotDTO.builder()
+                        .textoRespuesta("Validación de Garita fallida: el Departamento '" + depto + "' no existe en la base de datos activa.")
+                        .tipo(TipoRespuestaChatbot.TEXTO)
+                        .build();
+            }
+        }
 
         try {
             fachada.registrarIngresoVisita(nombre.trim(), dni, depto, motivo);

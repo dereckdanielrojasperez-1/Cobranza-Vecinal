@@ -12,14 +12,14 @@ CREATE SCHEMA IF NOT EXISTS financiero;
 -- ESQUEMA: seguridad
 CREATE TABLE IF NOT EXISTS seguridad.usuario_sistema (
     id BIGSERIAL PRIMARY KEY,
-    username VARCHAR(50) NOT NULL UNIQUE,
-    password VARCHAR(255) NOT NULL,
-    rol VARCHAR(30) NOT NULL,
-    nombre_completo VARCHAR(120),
+    usuario VARCHAR(50) NOT NULL UNIQUE,
+    clave VARCHAR(100) NOT NULL,
+    rol VARCHAR(20) NOT NULL,
+    nombre_completo VARCHAR(100),
     activo BOOLEAN DEFAULT TRUE
 );
 
-CREATE INDEX IF NOT EXISTS idx_usuario_sistema_username ON seguridad.usuario_sistema (username);
+CREATE INDEX IF NOT EXISTS idx_usuario_sistema_usuario ON seguridad.usuario_sistema (usuario);
 
 -- ESQUEMA: personas
 CREATE TABLE IF NOT EXISTS personas.usuario (
@@ -95,13 +95,15 @@ CREATE TABLE IF NOT EXISTS inmuebles.area_comun (
 
 CREATE TABLE IF NOT EXISTS inmuebles.estacionamiento (
     id BIGSERIAL PRIMARY KEY,
-    codigo VARCHAR(50) NOT NULL,
+    numero VARCHAR(50) NOT NULL,
+    tipo VARCHAR(50),
     departamento_id BIGINT REFERENCES inmuebles.departamento(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS inmuebles.deposito (
     id BIGSERIAL PRIMARY KEY,
-    codigo VARCHAR(50) NOT NULL,
+    numero VARCHAR(50) NOT NULL,
+    metros_cuadrados DOUBLE PRECISION,
     departamento_id BIGINT REFERENCES inmuebles.departamento(id) ON DELETE SET NULL
 );
 
@@ -161,27 +163,24 @@ CREATE TABLE IF NOT EXISTS operaciones.incidente (
 CREATE TABLE IF NOT EXISTS operaciones.comunicado (
     id BIGSERIAL PRIMARY KEY,
     titulo VARCHAR(200) NOT NULL,
-    contenido TEXT NOT NULL,
-    fecha_publicacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    categoria VARCHAR(50) DEFAULT 'GENERAL',
+    mensaje TEXT NOT NULL,
+    fecha_publicacion DATE DEFAULT CURRENT_DATE,
     autor VARCHAR(100) DEFAULT 'Administración'
 );
 
 CREATE TABLE IF NOT EXISTS operaciones.proveedor (
     id BIGSERIAL PRIMARY KEY,
-    ruc VARCHAR(20) NOT NULL UNIQUE,
-    razon_social VARCHAR(200) NOT NULL,
-    rubro VARCHAR(100),
+    nombre VARCHAR(200) NOT NULL,
+    servicio VARCHAR(100),
     telefono VARCHAR(30),
-    email VARCHAR(120)
+    correo VARCHAR(120)
 );
 
 -- ESQUEMA: financiero
 CREATE TABLE IF NOT EXISTS financiero.cuota_mantenimiento (
     id BIGSERIAL PRIMARY KEY,
     monto_base DOUBLE PRECISION NOT NULL,
-    monto_final DOUBLE PRECISION NOT NULL,
-    concepto VARCHAR(255) DEFAULT 'Cuota Ordinaria Mantenimiento',
+    monto_total DOUBLE PRECISION NOT NULL,
     fecha_emision DATE DEFAULT CURRENT_DATE,
     fecha_vencimiento DATE,
     estado VARCHAR(50) DEFAULT 'PENDIENTE',
@@ -219,13 +218,13 @@ CREATE TABLE IF NOT EXISTS financiero.gasto_agua (
 CREATE TABLE IF NOT EXISTS financiero.gasto_luz (
     id BIGINT PRIMARY KEY REFERENCES financiero.gasto_comun(id) ON DELETE CASCADE,
     consumo_kwh DOUBLE PRECISION,
-    tarifa_unitaria DOUBLE PRECISION
+    tarifa_por_kwh DOUBLE PRECISION
 );
 
 CREATE TABLE IF NOT EXISTS financiero.gasto_limpieza (
     id BIGINT PRIMARY KEY REFERENCES financiero.gasto_comun(id) ON DELETE CASCADE,
-    area_atendida VARCHAR(150),
-    personal_asignado VARCHAR(150)
+    contrato_empresa VARCHAR(150),
+    personal_asignado INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS financiero.multa (

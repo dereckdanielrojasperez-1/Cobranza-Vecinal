@@ -193,11 +193,9 @@ public class PanelControl extends JPanel implements com.condominio.patrones.obse
 
     private JPanel crearTarjetaKpi(String titulo, JLabel lblValor, Color colorAcento,
                                    String tipoIcono, String variacionPorcentual, boolean positiva) {
-        // Tarjeta KPI con vidrio esmerilado, esquinas redondeadas y profundidad (Regla 6)
         GlassPanel tarjeta = new GlassPanel(new BorderLayout(0, 6), 22, colorAcento, true);
         tarjeta.setBorder(new EmptyBorder(10, 14, 10, 14));
 
-        // Cabecera: Título pequeño a la izquierda y chip circular de icono arriba a la derecha (Regla 6)
         JPanel panelTop = new JPanel(new BorderLayout());
         panelTop.setOpaque(false);
 
@@ -209,12 +207,10 @@ public class PanelControl extends JPanel implements com.condominio.patrones.obse
         panelTop.add(lblTit, BorderLayout.WEST);
         panelTop.add(chip, BorderLayout.EAST);
 
-        // Centro: Número grande en contraste nítido (Regla 6)
         lblValor.setFont(new Font("Segoe UI", Font.BOLD, 22));
         lblValor.setForeground(EstilosUI.TEXTO_PRINCIPAL);
         lblValor.setHorizontalAlignment(SwingConstants.LEFT);
 
-        // Pie: Flecha de variación verde o roja contra el periodo anterior con su porcentaje (Regla 6)
         Color colorVariacion = positiva ? EstilosUI.VERDE_EXITO : EstilosUI.ROJO_ERROR;
         String flecha = positiva ? "+ " : "- ";
         JLabel lblVar = EstilosUI.crearBadgePildora(flecha + variacionPorcentual, colorVariacion);
@@ -247,7 +243,7 @@ public class PanelControl extends JPanel implements com.condominio.patrones.obse
         return tarjeta;
     }
 
-    // Recalcula en vivo todos los indicadores, gráficos y actividad reciente desde la fachada (Punto 2.5).
+    // Recalcula en tiempo real todos los indicadores, gráficos y actividad reciente desde la fachada.
     public void actualizarDatos() {
         if (fachada == null) return;
 
@@ -480,7 +476,7 @@ public class PanelControl extends JPanel implements com.condominio.patrones.obse
                 int x = margenX + (i * espaciado) + (espaciado / 4);
                 int y = alto - margenY - hBarra;
 
-                // Barra con gradiente en acento pastel y extremo superior redondeado (Regla 7)
+                // Barra con gradiente pastel y extremo superior redondeado.
                 int radioBarra = Math.min(anchoBarra, 12);
                 Color pastelTop = EstilosUI.COBRANZAS_PASTEL;
                 Color acentoBottom = EstilosUI.ACENTO_COBRANZAS;
@@ -505,7 +501,7 @@ public class PanelControl extends JPanel implements com.condominio.patrones.obse
                 g2.drawString(per, x - 4, alto - margenY + 14);
             }
 
-            // Tooltip flotante tipo chip de vidrio al pasar el mouse (Regla 7)
+            // Tooltip flotante al pasar el mouse.
             if (hoverIndex >= 0 && hoverIndex < n) {
                 int i = hoverIndex;
                 double factor = (factores != null && i < factores.length) ? factores[i] : 1.0;
@@ -594,14 +590,13 @@ public class PanelControl extends JPanel implements com.condominio.patrones.obse
             String txtVal = String.valueOf(total);
             g2.drawString(txtVal, xHueco + (diametroHueco - fmVal.stringWidth(txtVal)) / 2, yHueco + (diametroHueco / 2) + 12);
 
-            // Leyenda lateral con puntos de color ordenados (Regla 7)
+            // Leyenda lateral de estados.
             int xLeyenda = xPie + diametro + 20;
             int yLeyenda = yPie + 14;
             g2.setFont(new Font("Segoe UI", Font.PLAIN, 11));
 
             for (int i = 0; i < etiquetas.length; i++) {
                 int yItem = yLeyenda + (i * 22);
-                // Punto circular de color (Regla 7)
                 g2.setColor(colores[i]);
                 g2.fillOval(xLeyenda, yItem + 1, 9, 9);
                 g2.setColor(new Color(255, 255, 255, 60));

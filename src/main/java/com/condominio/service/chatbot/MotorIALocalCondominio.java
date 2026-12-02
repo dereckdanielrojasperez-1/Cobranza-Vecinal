@@ -113,7 +113,7 @@ public class MotorIALocalCondominio {
 
                 String est = (c.getEstado() != null) ? c.getEstado().toUpperCase() : "PENDIENTE";
                 if ("PAGADO".equals(est)) {
-                    recaudado += fin;
+                    recaudado += (fin > 0.001) ? fin : base;
                     pagadas++;
                 } else if ("PARCIAL".equals(est)) {
                     double pagadoParcial = Math.max(0.0, base - fin);
@@ -422,6 +422,11 @@ public class MotorIALocalCondominio {
 
         CobranzaFachada fachada = (contexto != null) ? contexto.getFachada() : null;
         EstadoBDTiempoReal estado = analizarEstadoBD(fachada);
+
+        // Validación en tiempo real contra base de datos (departamentos, DNI, cuotas, sincronización)
+        if (norm.contains("validar") || norm.contains("verificar") || norm.contains("sincronizacion") || norm.contains("sincronizado")) {
+            return responderValidacionTiempoReal(norm, msgOriginal, fachada, estado);
+        }
 
         // 1. Consultas sobre datos en vivo de la Base de Datos:
         // A) Deudas, morosidad total, cuanto falta cobrar, pendientes
@@ -829,9 +834,84 @@ public class MotorIALocalCondominio {
         return porDefecto;
     }
 
+    private static RespuestaChatbotDTO responderValidacionTiempoReal(
+            String norm, String msgOriginal, CobranzaFachada fachada, EstadoBDTiempoReal estado) {
+        if (fachada == null) {
+            return RespuestaChatbotDTO.builder()
+                    .textoRespuesta("Validación fallida: no hay conexión activa con la fachada de datos.")
+                    .tipo(TipoRespuestaChatbot.TEXTO)
+                    .build();
+        }
+
+        // Validación puntual de DNI (8 dígitos + existencia en padrón)
+        Matcher mDni = Pattern.compile("dni\\s*([^\\s]+)", Pattern.CASE_INSENSITIVE).matcher(msgOriginal != null ? msgOriginal : norm);
+        if (mDni.find()) {
+            String dni = mDni.group(1).trim();
+            if (!dni.matches("\\d{8}")) {
+                return RespuestaChatbotDTO.builder()
+                        .textoRespuesta("Validación de DNI rechazada: '" + dni + "' no cumple el formato de 8 dígitos numéricos.")
+                        .tipo(TipoRespuestaChatbot.TEXTO)
+                        .build();
+            }
+            boolean existe = fachada.existeResidentePorDni(dni);
+            return RespuestaChatbotDTO.builder()
+                    .textoRespuesta("Validación BD en Tiempo Real -> DNI " + dni + ": formato válido. " +
+                            (existe ? "Residente registrado y activo en el padrón." : "DNI libre (no registrado aún en el padrón)."))
+                    .tipo(TipoRespuestaChatbot.TEXTO)
+                    .reproducirAudio(true)
+                    .build();
+        }
+
+        // Validación puntual de Departamento en BD
+        String depto = extraerNumeroDepartamento(norm, null);
+        if (depto != null && (norm.contains("depto") || norm.contains("departamento") || norm.contains("inmueble"))) {
+            List<InmuebleDTO> inmuebles = fachada.listarInmuebles();
+            boolean existe = inmuebles != null && inmuebles.stream().anyMatch(i -> depto.equalsIgnoreCase(i.getNumero()));
+            CuotaDTO cuota = estado.getEstadoPorDepartamento().get(depto);
+            StringBuilder sb = new StringBuilder("VALIDACION EN TIEMPO REAL - DEPTO " + depto + ":\n");
+            sb.append("- Registro Inmobiliario en BD: ").append(existe ? "EXISTENTE" : "NO ENCONTRADO").append("\n");
+            if (cuota != null) {
+                sb.append("- Cuota Vigente: #").append(cuota.getIdCuota())
+                        .append(" | Saldo: S/ ").append(String.format("%.2f", cuota.getMontoFinal() != null ? cuota.getMontoFinal() : 0.0))
+                        .append(" | Estado: ").append(cuota.getEstado()).append("\n");
+            }
+            return RespuestaChatbotDTO.builder()
+                    .textoRespuesta(sb.toString().trim())
+                    .tipo(TipoRespuestaChatbot.TEXTO)
+                    .reproducirAudio(true)
+                    .build();
+        }
+
+        // Reporte general de sincronización BD en vivo
+        String perfil = System.getProperty("spring.profiles.active", "dev");
+        String motor = ("external".equalsIgnoreCase(perfil) || "prod".equalsIgnoreCase(perfil)) ? "PostgreSQL 18" : "H2 Storage";
+        String textoSync = String.format(
+                "SINCRONIZACION ACTIVA EN TIEMPO REAL (%s):\n\n" +
+                "- Departamentos cargados desde BD: %d\n" +
+                "- Residentes en padrón: %d\n" +
+                "- Cuotas monitoreadas: %d (Recaudado: S/ %.2f | Por cobrar: S/ %.2f)\n" +
+                "- Visitas en garita: %d | Incidencias: %d\n\n" +
+                "Puede validar un registro específico escribiendo 'validar depto 101' o 'validar dni 45892134'.",
+                motor, estado.getTotalInmuebles(), estado.getTotalResidentes(), estado.getCantidadCuotasTotal(),
+                estado.getTotalRecaudado(), estado.getTotalPorCobrar(), estado.getTotalVisitas(), estado.getTotalIncidentes()
+        );
+        return RespuestaChatbotDTO.builder()
+                .textoRespuesta(textoSync)
+                .tipo(TipoRespuestaChatbot.TEXTO)
+                .reproducirAudio(true)
+                .sugerenciasAccion(Arrays.asList("Validar depto 101", "Auditar recaudación y morosidad", "Exportar reporte a PDF"))
+                .build();
+    }
+
     private static double extraerMonto(String texto, double porDefecto) {
         if (texto == null) return porDefecto;
-        Matcher m = Pattern.compile("(?:monto|s/|soles|por)?\\s*(\\d+(?:\\.\\d{1,2})?)").matcher(texto);
+        Matcher mExplicito = Pattern.compile("(?:monto|s/|soles|por)\\s*(-?\\d+(?:\\.\\d{1,2})?)", Pattern.CASE_INSENSITIVE).matcher(texto);
+        if (mExplicito.find()) {
+            try {
+                return Double.parseDouble(mExplicito.group(1));
+            } catch (Exception ignored) {}
+        }
+        Matcher m = Pattern.compile("(\\d+(?:\\.\\d{1,2})?)").matcher(texto);
         if (m.find()) {
             try {
                 return Double.parseDouble(m.group(1));

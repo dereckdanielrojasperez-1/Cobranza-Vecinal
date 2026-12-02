@@ -83,7 +83,7 @@ public class DialogoEstadoCuentaVecino extends JDialog {
         JPanel panelCentralContenedor = new JPanel(new BorderLayout(0, 10));
         panelCentralContenedor.setOpaque(false);
 
-        // Ficha del vecino con contenedor GlassPanel (Regla 2)
+        // Ficha del vecino con estilo GlassPanel.
         GlassPanel panelFichaVecino = new GlassPanel(new GridLayout(2, 2, 10, 6), 20, EstilosUI.ACENTO_COBRANZAS, true);
         panelFichaVecino.setBorder(new EmptyBorder(12, 16, 12, 16));
 
@@ -190,7 +190,7 @@ public class DialogoEstadoCuentaVecino extends JDialog {
         etiquetaTituloTarjeta.setFont(new Font("Segoe UI", Font.BOLD, 11));
         etiquetaTituloTarjeta.setForeground(EstilosUI.TEXTO_MUTED);
 
-        etiquetaValor.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        etiquetaValor.setFont(new Font("Segoe UI", Font.BOLD, 16));
         etiquetaValor.setForeground(colorAcento);
 
         panelTarjetaMini.add(etiquetaTituloTarjeta, BorderLayout.NORTH);

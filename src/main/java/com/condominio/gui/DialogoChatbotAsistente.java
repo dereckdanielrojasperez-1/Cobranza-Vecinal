@@ -3,6 +3,7 @@ package com.condominio.gui;
 import com.condominio.gui.animacion.AnimadorToast;
 import com.condominio.gui.util.ConstantesUI;
 import com.condominio.gui.util.EstilosUI;
+import com.condominio.gui.util.GestorArchivosSO;
 import com.condominio.gui.util.GlassPanel;
 import com.condominio.modelo.seguridad.RolUsuario;
 import com.condominio.modelo.seguridad.SesionActual;
@@ -409,11 +410,14 @@ public class DialogoChatbotAsistente extends JDialog {
                             .build();
                     agregarBurbujaMensaje(msgAsistente);
 
-                    // Si la respuesta desencadena el tutorial spotlight
+                    // Si la respuesta desencadena acciones en pantalla o BD, sincroniza la interfaz principal.
                     if (respuesta.getTipo() == TipoRespuestaChatbot.TUTORIAL_SPOTLIGHT) {
                         activarTutorialSpotlight();
                     } else if (respuesta.getTipo() == TipoRespuestaChatbot.LIMPIEZA_CONVERSACION) {
                         cargarHistorialInicial();
+                    } else if (respuesta.getTipo() == TipoRespuestaChatbot.ACCION_CRUD
+                            && getOwner() instanceof VentanaPrincipal ventanaPrincipal) {
+                        ventanaPrincipal.refrescarModuloActivo();
                     }
 
                     actualizarPildorasSugerencia(respuesta.getSugerenciasAccion());
@@ -617,67 +621,7 @@ public class DialogoChatbotAsistente extends JDialog {
     }
 
     private void abrirArchivoEnSistema(File archivo) {
-        if (archivo == null || !archivo.exists()) {
-            JOptionPane.showMessageDialog(this, "El archivo ya no está disponible en la ruta especificada.", "Archivo no encontrado", JOptionPane.WARNING_MESSAGE);
-            return;
-        }
-
-        File archivoAbsoluto = archivo.getAbsoluteFile();
-
-        // 1. Intentar abrir con Desktop.getDesktop().open() con ruta absoluta
-        boolean abierto = false;
-        try {
-            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
-                Desktop.getDesktop().open(archivoAbsoluto);
-                abierto = true;
-            }
-        } catch (Exception exDesktop) {
-            log.warn("Desktop.open falló para {}: {}. Intentando visores nativos alternativos...", archivoAbsoluto.getName(), exDesktop.getMessage());
-        }
-
-        if (abierto) return;
-
-        // 2. Si es PDF y Windows no tiene visor de escritorio asociado, abrir con Microsoft Edge (nativo en Windows 10/11)
-        boolean esPdf = archivoAbsoluto.getName().toLowerCase().endsWith(".pdf");
-        if (esPdf) {
-            try {
-                Process p = new ProcessBuilder("cmd", "/c", "start", "msedge", "\"" + archivoAbsoluto.getAbsolutePath() + "\"").start();
-                if (p != null) return;
-            } catch (Exception exEdge) {
-                try {
-                    Process p2 = new ProcessBuilder("cmd", "/c", "start", "chrome", "\"" + archivoAbsoluto.getAbsolutePath() + "\"").start();
-                    if (p2 != null) return;
-                } catch (Exception ignored) {}
-            }
-        }
-
-        // 3. Si es CSV/Excel, intentar abrir mediante Excel o start
-        boolean esExcel = archivoAbsoluto.getName().toLowerCase().endsWith(".csv") || archivoAbsoluto.getName().toLowerCase().endsWith(".xlsx");
-        if (esExcel) {
-            try {
-                Process p = new ProcessBuilder("cmd", "/c", "start", "excel", "\"" + archivoAbsoluto.getAbsolutePath() + "\"").start();
-                if (p != null) return;
-            } catch (Exception ignored) {}
-        }
-
-        // 4. Intentar mediante comando start del shell de Windows
-        try {
-            Process p = new ProcessBuilder("cmd", "/c", "start", "\"\"", "\"" + archivoAbsoluto.getAbsolutePath() + "\"").start();
-            if (p != null) return;
-        } catch (Exception exCmd) {
-            log.warn("cmd start falló: {}", exCmd.getMessage());
-        }
-
-        // 5. Si ningún visor externo respondió, abrir el explorador de archivos con el documento seleccionado
-        try {
-            abrirCarpetaContenedora(archivoAbsoluto);
-            AnimadorToast.mostrar("ARCHIVO DISPONIBLE", "Abierto en explorador: " + archivoAbsoluto.getName(), EstilosUI.AZUL_INFO);
-        } catch (Exception exExp) {
-            JOptionPane.showMessageDialog(this,
-                    "Archivo generado exitosamente en:\n" + archivoAbsoluto.getAbsolutePath() +
-                    "\n\nPuede utilizar el botón 'Exportar a...' para guardarlo en la carpeta que prefiera.",
-                    "Archivo Generado", JOptionPane.INFORMATION_MESSAGE);
-        }
+        GestorArchivosSO.abrirArchivoSeguro(archivo, this);
     }
 
     private void exportarArchivoConDialogo(File archivo) {

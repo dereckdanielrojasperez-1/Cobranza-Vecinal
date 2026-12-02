@@ -184,7 +184,7 @@ public class PanelOperaciones extends PanelPlantillaBase {
         // Botón 3 de 3: Menú de Desborde "..."
         btnDesborde = new JButton("...");
         EstilosUI.estilizarBotonSecundario(btnDesborde, EstilosUI.ACENTO_OPERACIONES);
-        btnDesborde.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        btnDesborde.setFont(new Font("Segoe UI", Font.BOLD, 14));
         btnDesborde.setPreferredSize(new Dimension(38, 32));
         btnDesborde.setToolTipText("Más opciones: Exportar CSV y acciones de bitácora (Desborde)");
         btnDesborde.addActionListener(e -> mostrarMenuDesborde(btnDesborde, 0, btnDesborde.getHeight()));

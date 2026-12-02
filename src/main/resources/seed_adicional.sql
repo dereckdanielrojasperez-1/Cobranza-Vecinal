@@ -20,11 +20,23 @@ INSERT INTO operaciones.incidente (id, descripcion, fecha, estado, reportado_por
 (2, 'Fuga leve de agua en tuberia del sotano 1', '2026-11-10', 'EN_PROCESO', 'Carlos Rojas (Depto 101)')
 ON CONFLICT (id) DO NOTHING;
 
--- Gastos Comunes
+-- Gastos Comunes (herencia JOINED: superclase + subtipos obligatorios)
 INSERT INTO financiero.gasto_comun (id, monto, fecha, descripcion, condominio_id) VALUES
 (1, 1200.00, '2026-11-01', 'Servicio de Agua Potable Sedapal - Factura Noviembre', 1),
 (2, 1850.50, '2026-11-01', 'Servicio Electrico Luz del Sur Areas Comunes', 1),
 (3, 950.00, '2026-11-02', 'Insumos y Limpieza Brilla SAC', 1)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO financiero.gasto_agua (id, lectura_actual, lectura_anterior) VALUES
+(1, 1450.0, 1180.0)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO financiero.gasto_luz (id, consumo_kwh, tarifa_por_kwh) VALUES
+(2, 2313.1, 0.80)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO financiero.gasto_limpieza (id, contrato_empresa, personal_asignado) VALUES
+(3, 'Brilla SAC', 4)
 ON CONFLICT (id) DO NOTHING;
 
 -- Mascotas

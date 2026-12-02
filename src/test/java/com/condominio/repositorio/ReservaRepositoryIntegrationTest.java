@@ -15,7 +15,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// Pruebas de integración sobre ReservaAreaRepositorio contra base de datos real H2 (Punto 6.1).
+// Pruebas de integración sobre ReservaAreaRepositorio en H2.
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("dev")

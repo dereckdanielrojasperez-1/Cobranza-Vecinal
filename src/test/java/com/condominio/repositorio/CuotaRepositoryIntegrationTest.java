@@ -15,7 +15,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// Pruebas de integración sobre CuotaRepositorio contra base de datos real H2 (Punto 6.1).
+// Pruebas de integración sobre CuotaRepositorio en H2.
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("dev")

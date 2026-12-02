@@ -147,7 +147,7 @@ public class CargadorDatosIniciales implements CommandLineRunner {
             }
         }
 
-        // 3. Cuotas de mantenimiento: Si cuotaRepositorio.count() == 0, sembrar siempre las 5 cuotas demo
+        // 3. Cuotas de mantenimiento iniciales.
         if (this.cuotaRepositorio != null && this.cuotaRepositorio.count() == 0) {
             log.info("cuotaRepositorio.count() == 0: Sembrando 5 cuotas demo vinculadas a departamentos...");
             if (this.departamentoRepositorio != null && this.departamentoRepositorio.count() == 0) {

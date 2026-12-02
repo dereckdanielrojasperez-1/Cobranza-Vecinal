@@ -17,7 +17,6 @@ import com.condominio.modelo.financiero.HistorialPago;
 import com.condominio.modelo.financiero.Pago;
 import com.condominio.modelo.inmuebles.AreaComun;
 import com.condominio.modelo.inmuebles.Departamento;
-import com.condominio.modelo.financiero.CuotaMantenimiento;
 import com.condominio.modelo.inmuebles.Edificio;
 import com.condominio.modelo.inmuebles.Torre;
 import com.condominio.modelo.operaciones.Comunicado;
@@ -27,10 +26,19 @@ import com.condominio.modelo.personas.Inquilino;
 import com.condominio.modelo.personas.Propietario;
 import com.condominio.modelo.personas.Usuario;
 import com.condominio.modelo.personas.Visita;
+import com.condominio.patrones.bridge.CanalEmisionEmail;
+import com.condominio.patrones.bridge.CanalEmisionImplementador;
+import com.condominio.patrones.bridge.CanalEmisionPdf;
+import com.condominio.patrones.bridge.ReciboCobranzaAbstraccion;
+import com.condominio.patrones.bridge.ReciboDetallado;
+import com.condominio.patrones.bridge.ReciboResumido;
 import com.condominio.patrones.decorator.CuotaBase;
 import com.condominio.patrones.decorator.DecoradorDescuentoProntoPago;
 import com.condominio.patrones.decorator.DecoradorRecargoMora;
 import com.condominio.patrones.factorymethod.GastoComunFabrica;
+import com.condominio.patrones.memento.CuotaCaretaker;
+import com.condominio.patrones.memento.CuotaMemento;
+import com.condominio.patrones.memento.CuotaOriginator;
 import com.condominio.patrones.observer.GestorNotificaciones;
 import com.condominio.patrones.observer.NotificadorResidente;
 import com.condominio.patrones.prototype.CuotaPrototipo;
@@ -103,15 +111,10 @@ public class CobranzaFachada {
     private ReservaAreaRepositorio reservaAreaRepositorio;
     private final List<Visita> visitasMemoria = new ArrayList<>();
     private final List<CuotaDTO> cuotasFallback = Collections.synchronizedList(new ArrayList<>());
+    private final CuotaCaretaker cuotaCaretaker = new CuotaCaretaker();
 
     private synchronized void inicializarCuotasFallbackSiVacio() {
-        if (cuotasFallback.isEmpty()) {
-            cuotasFallback.add(CuotaDTO.builder().idCuota(1L).numeroDepartamento("101").montoBase(250.0).montoFinal(250.0).estado("PENDIENTE").fechaVencimiento(LocalDate.now().plusDays(10).toString()).build());
-            cuotasFallback.add(CuotaDTO.builder().idCuota(2L).numeroDepartamento("102").montoBase(180.0).montoFinal(180.0).estado("PAGADO").fechaVencimiento(LocalDate.now().minusDays(5).toString()).build());
-            cuotasFallback.add(CuotaDTO.builder().idCuota(3L).numeroDepartamento("201").montoBase(320.0).montoFinal(160.0).estado("PARCIAL").fechaVencimiento(LocalDate.now().plusDays(5).toString()).build());
-            cuotasFallback.add(CuotaDTO.builder().idCuota(4L).numeroDepartamento("202").montoBase(280.0).montoFinal(280.0).estado("PENDIENTE").fechaVencimiento(LocalDate.now().plusDays(12).toString()).build());
-            cuotasFallback.add(CuotaDTO.builder().idCuota(5L).numeroDepartamento("301").montoBase(350.0).montoFinal(350.0).estado("PAGADO").fechaVencimiento(LocalDate.now().minusDays(2).toString()).build());
-        }
+        CobranzaFachadaSemillaHelper.inicializarCuotasFallback(cuotasFallback);
     }
 
     // Constructor para inyeccion de la capa de servicios desacoplada (SRP) y repositorios por Spring Boot.
@@ -346,6 +349,31 @@ public class CobranzaFachada {
 
     // 3. REGISTRAR PAGO
 
+    private void validarParametrosPago(Long pagoId, Long historialId, CuotaMantenimiento cuota, Double montoAbonado, String metodoPago) {
+        if (pagoId == null || historialId == null) {
+            throw new IllegalArgumentException("Los identificadores son obligatorios");
+        }
+        if (cuota == null) {
+            throw new IllegalArgumentException("La cuota no puede ser nula");
+        }
+        if (montoAbonado == null || !Double.isFinite(montoAbonado) || montoAbonado <= 0) {
+            throw new IllegalArgumentException("El monto abonado debe ser mayor a cero");
+        }
+        if (metodoPago == null || metodoPago.isBlank()) {
+            throw new IllegalArgumentException("Debe indicar un metodo de pago");
+        }
+        if ("PAGADO".equals(cuota.getEstado())) {
+            throw new IllegalStateException("La cuota ya se encuentra pagada");
+        }
+        Double saldoActual = cuota.getMontoTotal();
+        if (saldoActual == null || !Double.isFinite(saldoActual) || saldoActual <= 0) {
+            throw new IllegalStateException("La cuota no tiene un saldo valido");
+        }
+        if (montoAbonado > saldoActual) {
+            throw new IllegalArgumentException("El pago excede el saldo pendiente");
+        }
+    }
+
     // Registra un pago en memoria actualizando el saldo, estado de la cuota e instanciando un registro historico.
     public HistorialPago registrarPago(
             Long pagoId,
@@ -354,48 +382,9 @@ public class CobranzaFachada {
             Double montoAbonado,
             String metodoPago) {
 
-        if (pagoId == null || historialId == null) {
-            throw new IllegalArgumentException(
-                    "Los identificadores son obligatorios");
-        }
-
-        if (cuota == null) {
-            throw new IllegalArgumentException(
-                    "La cuota no puede ser nula");
-        }
-
-        if (montoAbonado == null
-                || !Double.isFinite(montoAbonado)
-                || montoAbonado <= 0) {
-            throw new IllegalArgumentException(
-                    "El monto abonado debe ser mayor a cero");
-        }
-
-        if (metodoPago == null
-                || metodoPago.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Debe indicar un metodo de pago");
-        }
-
-        if ("PAGADO".equals(cuota.getEstado())) {
-            throw new IllegalStateException(
-                    "La cuota ya se encuentra pagada");
-        }
+        validarParametrosPago(pagoId, historialId, cuota, montoAbonado, metodoPago);
 
         Double saldoActual = cuota.getMontoTotal();
-
-        if (saldoActual == null
-                || !Double.isFinite(saldoActual)
-                || saldoActual <= 0) {
-            throw new IllegalStateException(
-                    "La cuota no tiene un saldo valido");
-        }
-
-        if (montoAbonado > saldoActual) {
-            throw new IllegalArgumentException(
-                    "El pago excede el saldo pendiente");
-        }
-
         String estadoPrevio = cuota.getEstado();
 
         // Se crea el objeto Pago con los datos del abono realizado.
@@ -409,7 +398,6 @@ public class CobranzaFachada {
 
         // Calculamos el saldo restante.
         double saldoRestante = saldoActual - montoAbonado;
-
         String nuevoEstado;
 
         if (saldoRestante <= 0.000001) {
@@ -439,6 +427,32 @@ public class CobranzaFachada {
 
     // 4. SOLICITAR RESERVA DE AREA COMUN
 
+    private void validarParametrosReserva(
+            Propietario propietario, AreaComun areaComun, LocalDate fecha,
+            LocalTime horaInicio, LocalTime horaFin, int cantidadPersonas) {
+        if (propietario == null || areaComun == null) {
+            throw new IllegalArgumentException("El propietario y el area son obligatorios");
+        }
+        if (fecha == null || fecha.isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("No se permiten reservas en fechas pasadas");
+        }
+        if (horaInicio == null || horaFin == null) {
+            throw new IllegalArgumentException("Debe indicar el horario de reserva");
+        }
+        if (!horaFin.isAfter(horaInicio)) {
+            throw new IllegalArgumentException("La hora final debe ser posterior a la inicial");
+        }
+        if (fecha.equals(LocalDate.now()) && !horaInicio.isAfter(LocalTime.now())) {
+            throw new IllegalArgumentException("No se permiten reservas en horarios pasados");
+        }
+        if (cantidadPersonas <= 0) {
+            throw new IllegalArgumentException("Debe registrar al menos una persona");
+        }
+        if (areaComun.getCapacidad() != null && cantidadPersonas > areaComun.getCapacidad()) {
+            throw new IllegalStateException("La cantidad de personas excede la capacidad maxima (" + areaComun.getCapacidad() + ")");
+        }
+    }
+
     // Valida y registra una solicitud de reserva de instalacion o area comun para un propietario.
     public ReservaArea solicitarReserva(
             Long reservaId,
@@ -453,44 +467,7 @@ public class CobranzaFachada {
             reservaId = (long) ((Math.random() * 900000L) + 100000L);
         }
 
-        if (propietario == null || areaComun == null) {
-            throw new IllegalArgumentException(
-                    "El propietario y el area son obligatorios");
-        }
-
-        if (fecha == null
-                || fecha.isBefore(LocalDate.now())) {
-            throw new IllegalArgumentException(
-                    "No se permiten reservas en fechas pasadas");
-        }
-
-        if (horaInicio == null || horaFin == null) {
-            throw new IllegalArgumentException(
-                    "Debe indicar el horario de reserva");
-        }
-
-        if (!horaFin.isAfter(horaInicio)) {
-            throw new IllegalArgumentException(
-                    "La hora final debe ser posterior a la inicial");
-        }
-
-        if (fecha.equals(LocalDate.now())
-                && !horaInicio.isAfter(LocalTime.now())) {
-            throw new IllegalArgumentException(
-                    "No se permiten reservas en horarios pasados");
-        }
-
-        if (cantidadPersonas <= 0) {
-            throw new IllegalArgumentException(
-                    "Debe registrar al menos una persona");
-        }
-
-        if (areaComun.getCapacidad() != null
-                && cantidadPersonas > areaComun.getCapacidad()) {
-            throw new IllegalStateException(
-                    "La cantidad de personas excede la capacidad maxima ("
-                            + areaComun.getCapacidad() + ")");
-        }
+        validarParametrosReserva(propietario, areaComun, fecha, horaInicio, horaFin, cantidadPersonas);
 
         ReservaArea reserva = ReservaArea.builder()
                 .id(reservaId)
@@ -602,24 +579,28 @@ public class CobranzaFachada {
 
     // Procesa y persiste un pago transaccional contra la base de datos H2/PostgreSQL.
     @Transactional
+    private boolean procesarPagoFallback(Long idCuota) {
+        inicializarCuotasFallbackSiVacio();
+        for (int i = 0; i < cuotasFallback.size(); i++) {
+            CuotaDTO c = cuotasFallback.get(i);
+            if (c.getIdCuota() != null && c.getIdCuota().equals(idCuota)) {
+                cuotasFallback.set(i, CuotaDTO.builder()
+                        .idCuota(c.getIdCuota())
+                        .numeroDepartamento(c.getNumeroDepartamento())
+                        .montoBase(c.getMontoBase())
+                        .montoFinal(c.getMontoFinal())
+                        .estado("PAGADO")
+                        .fechaVencimiento(c.getFechaVencimiento())
+                        .build());
+                return true;
+            }
+        }
+        throw new IllegalStateException("Los repositorios JPA no han sido inyectados en la fachada");
+    }
+
     public boolean procesarPagoConRepositorio(Long idCuota, double monto, String codigoOperacion) {
         if (cuotaRepositorio == null || pagoRepositorio == null) {
-            inicializarCuotasFallbackSiVacio();
-            for (int i = 0; i < cuotasFallback.size(); i++) {
-                CuotaDTO c = cuotasFallback.get(i);
-                if (c.getIdCuota() != null && c.getIdCuota().equals(idCuota)) {
-                    cuotasFallback.set(i, CuotaDTO.builder()
-                            .idCuota(c.getIdCuota())
-                            .numeroDepartamento(c.getNumeroDepartamento())
-                            .montoBase(c.getMontoBase())
-                            .montoFinal(c.getMontoFinal())
-                            .estado("PAGADO")
-                            .fechaVencimiento(c.getFechaVencimiento())
-                            .build());
-                    return true;
-                }
-            }
-            throw new IllegalStateException("Los repositorios JPA no han sido inyectados en la fachada");
+            return procesarPagoFallback(idCuota);
         }
 
         if (idCuota == null) {
@@ -633,17 +614,28 @@ public class CobranzaFachada {
         CuotaMantenimiento cuota = cuotaRepositorio.findById(idCuota)
                 .orElseThrow(() -> new com.condominio.exception.CuotaNoEncontradaException("Cuota con ID " + idCuota + " no encontrada"));
 
-        if ("PAGADO".equalsIgnoreCase(cuota.getEstado()) || cuota.getMontoTotal() <= 0.001) {
+        double saldoActual = (cuota.getMontoTotal() != null)
+                ? cuota.getMontoTotal()
+                : (cuota.getMontoBase() != null ? cuota.getMontoBase() : 0.0);
+        if (cuota.getMontoTotal() == null) {
+            cuota.setMontoTotal(saldoActual);
+        }
+
+        if ("PAGADO".equalsIgnoreCase(cuota.getEstado()) || saldoActual <= 0.001) {
             throw new com.condominio.exception.CuotaYaPagadaException("La cuota " + idCuota + " ya está completamente pagada");
         }
 
-        if (monto > cuota.getMontoTotal()) {
-            throw new com.condominio.exception.MontoInvalidoException(String.format("El monto a pagar (S/ %.2f) excede el saldo pendiente (S/ %.2f)", monto, cuota.getMontoTotal()));
+        if (monto > saldoActual) {
+            throw new com.condominio.exception.MontoInvalidoException(String.format("El monto a pagar (S/ %.2f) excede el saldo pendiente (S/ %.2f)", monto, saldoActual));
         }
 
         log.info("Procesando pago: Cuota ID #{} | Monto: S/ {} | Operación: {}", idCuota, monto, codigoOperacion);
 
-        // El patron de comportamiento State ejecuta la logica de amortizacion y transicion de estados
+        // Respalda el estado previo de la cuota (Patrón Memento) antes de aplicar el pago.
+        CuotaOriginator originador = new CuotaOriginator(cuota.getId(), saldoActual, cuota.getEstado());
+        cuotaCaretaker.guardarEstado(originador.crearMemento());
+
+        // El patrón State ejecuta la amortización y transición de estados.
         cuota.pagar(monto);
 
         Pago pago = Pago.builder()
@@ -704,6 +696,19 @@ public class CobranzaFachada {
         }
 
         return true;
+    }
+
+    // Emite recibos desacoplando formato y canal mediante el patrón Bridge.
+    public String emitirReciboBridge(
+            String codigoDepartamento, String propietario, double monto, double mora, boolean detallado, boolean canalEmail) {
+        CanalEmisionImplementador canal = canalEmail ? new CanalEmisionEmail() : new CanalEmisionPdf();
+        ReciboCobranzaAbstraccion recibo = detallado ? new ReciboDetallado(canal) : new ReciboResumido(canal);
+        return recibo.emitir(codigoDepartamento, propietario, monto, mora);
+    }
+
+    // Extrae el último snapshot guardado de una cuota mediante el patrón Memento.
+    public CuotaMemento obtenerUltimoSnapshotCuota() {
+        return cuotaCaretaker.deshacer();
     }
 
     // 7. CONSULTAR TODAS LAS CUOTAS (CON SEED DATA AUTOMATICO)
@@ -803,48 +808,41 @@ public class CobranzaFachada {
         return resultado;
     }
 
+    private void validarDatosDepartamento(InmuebleDTO dto) {
+        if (dto == null) {
+            throw new IllegalArgumentException("Los datos del inmueble no pueden ser nulos");
+        }
+        if (dto.getNumero() == null || dto.getNumero().isBlank()) {
+            throw new IllegalArgumentException("El número de departamento es obligatorio");
+        }
+        if (dto.getPiso() == null || dto.getPiso() < 0) {
+            throw new IllegalArgumentException("El número de piso no puede ser negativo");
+        }
+        if (dto.getMetrosCuadrados() == null || dto.getMetrosCuadrados() <= 0) {
+            throw new IllegalArgumentException("El metraje en m² debe ser mayor a cero");
+        }
+    }
+
     // Registra un nuevo departamento en la base de datos, resolviendo o persistiendo el Edificio
     @Transactional
     public void registrarDepartamento(InmuebleDTO dto) {
         if (departamentoRepositorio == null || edificioRepositorio == null || torreRepositorio == null) {
             throw new IllegalStateException("Los repositorios JPA de inmuebles no han sido inyectados en la fachada");
         }
-
-        if (dto == null) {
-            throw new IllegalArgumentException("Los datos del inmueble no pueden ser nulos");
-        }
-
-        if (dto.getNumero() == null || dto.getNumero().isBlank()) {
-            throw new IllegalArgumentException("El número de departamento es obligatorio");
-        }
-
-        if (dto.getPiso() == null || dto.getPiso() < 0) {
-            throw new IllegalArgumentException("El número de piso no puede ser negativo");
-        }
-
-        if (dto.getMetrosCuadrados() == null || dto.getMetrosCuadrados() <= 0) {
-            throw new IllegalArgumentException("El metraje en m² debe ser mayor a cero");
-        }
+        validarDatosDepartamento(dto);
 
         String nomEdificio = (dto.getNombreEdificio() != null && !dto.getNombreEdificio().isBlank())
                 ? dto.getNombreEdificio().trim() : "Edificio Principal";
         String nomTorre = (dto.getNombreTorre() != null && !dto.getNombreTorre().isBlank())
                 ? dto.getNombreTorre().trim() : "Torre A";
 
-        // Buscar o crear Edificio
         Edificio edificio = edificioRepositorio.findByNombre(nomEdificio)
                 .orElseGet(() -> edificioRepositorio.save(Edificio.builder()
-                        .nombre(nomEdificio)
-                        .numeroPisos(Math.max(dto.getPiso() + 2, 5))
-                        .build()));
+                        .nombre(nomEdificio).numeroPisos(Math.max(dto.getPiso() + 2, 5)).build()));
 
-        // Buscar o crear Torre vinculada específicamente al Edificio encontrado
         Torre torre = torreRepositorio.findByNombreAndEdificioId(nomTorre, edificio.getId())
                 .orElseGet(() -> torreRepositorio.save(Torre.builder()
-                        .nombre(nomTorre)
-                        .numeroPisos(Math.max(dto.getPiso() + 2, 5))
-                        .edificio(edificio)
-                        .build()));
+                        .nombre(nomTorre).numeroPisos(Math.max(dto.getPiso() + 2, 5)).edificio(edificio).build()));
 
         if (torre.getEdificio() == null) {
             torre.setEdificio(edificio);
@@ -852,16 +850,11 @@ public class CobranzaFachada {
         }
 
         Departamento nuevoDepto = Departamento.builder()
-                .numero(dto.getNumero().trim())
-                .piso(dto.getPiso())
-                .metrosCuadrados(dto.getMetrosCuadrados())
-                .numeroHabitantes(2)
-                .torre(torre)
-                .build();
+                .numero(dto.getNumero().trim()).piso(dto.getPiso())
+                .metrosCuadrados(dto.getMetrosCuadrados()).numeroHabitantes(2).torre(torre).build();
 
         departamentoRepositorio.save(nuevoDepto);
-        log.info("Departamento guardado exitosamente: N° {} en {} - {}",
-                nuevoDepto.getNumero(), nomTorre, nomEdificio);
+        log.info("Departamento guardado exitosamente: N° {} en {} - {}", nuevoDepto.getNumero(), nomTorre, nomEdificio);
 
         if (gestorNotificaciones != null) {
             gestorNotificaciones.notificar("Nuevo departamento registrado: N° " + nuevoDepto.getNumero());
@@ -870,95 +863,79 @@ public class CobranzaFachada {
 
     // 16. MODULO DE RESIDENTES (PERSONAS)
 
+    private void mapearPropietariosADTO(
+            List<ResidenteDTO> lista, Map<Long, String> deptoMap,
+            Map<Long, Long> deptoIdMap, Map<Long, String> torreMap) {
+        if (propietarioRepositorio == null) return;
+        for (Propietario p : propietarioRepositorio.findAll()) {
+            lista.add(ResidenteDTO.builder()
+                    .id(p.getId()).dni(p.getDni()).nombres(p.getNombre())
+                    .apellidos(p.getApellidos() != null ? p.getApellidos() : "")
+                    .telefono(p.getTelefono()).correoElectronico(p.getCorreo())
+                    .tipoUsuario("PROPIETARIO").departamentoId(deptoIdMap.get(p.getId()))
+                    .numeroDepartamento(deptoMap.getOrDefault(p.getId(), "Sin asignar"))
+                    .nombreTorre(torreMap.getOrDefault(p.getId(), "Torre A")).build());
+        }
+    }
+
+    private void mapearInquilinosADTO(
+            List<ResidenteDTO> lista, Map<Long, String> deptoMap,
+            Map<Long, Long> deptoIdMap, Map<Long, String> torreMap) {
+        if (inquilinoRepositorio == null) return;
+        for (Inquilino inq : inquilinoRepositorio.findAll()) {
+            lista.add(ResidenteDTO.builder()
+                    .id(inq.getId()).dni(inq.getDni()).nombres(inq.getNombre())
+                    .apellidos(inq.getApellidos() != null ? inq.getApellidos() : "")
+                    .telefono(inq.getTelefono()).correoElectronico(inq.getCorreo())
+                    .tipoUsuario("INQUILINO").departamentoId(deptoIdMap.get(inq.getId()))
+                    .numeroDepartamento(deptoMap.getOrDefault(inq.getId(), "Sin asignar"))
+                    .nombreTorre(torreMap.getOrDefault(inq.getId(), "Torre A")).build());
+        }
+    }
+
+    private List<ResidenteDTO> obtenerResidentesDemo() {
+        List<ResidenteDTO> lista = new ArrayList<>();
+        lista.add(ResidenteDTO.builder().id(1L).dni("10293847").nombres("Carlos").apellidos("Mendoza Torres").telefono("987654321").correoElectronico("carlos.mendoza@email.com").tipoUsuario("PROPIETARIO").numeroDepartamento("101").nombreTorre("Torre A").build());
+        lista.add(ResidenteDTO.builder().id(2L).dni("84736291").nombres("Ana").apellidos("Rosas Del Campo").telefono("998877665").correoElectronico("ana.rosas@email.com").tipoUsuario("PROPIETARIO").numeroDepartamento("102").nombreTorre("Torre A").build());
+        lista.add(ResidenteDTO.builder().id(3L).dni("38475629").nombres("Miguel Ángel").apellidos("Benítez Vega").telefono("945612378").correoElectronico("miguel.benitez@email.com").tipoUsuario("PROPIETARIO").numeroDepartamento("201").nombreTorre("Torre A").build());
+        lista.add(ResidenteDTO.builder().id(4L).dni("62839401").nombres("Roberto").apellidos("Chang Alvarado").telefono("976543210").correoElectronico("roberto.chang@email.com").tipoUsuario("PROPIETARIO").numeroDepartamento("301").nombreTorre("Torre A").build());
+        lista.add(ResidenteDTO.builder().id(5L).dni("45678912").nombres("Javier").apellidos("Paredes Quispe").telefono("912345678").correoElectronico("javier.paredes@email.com").tipoUsuario("INQUILINO").numeroDepartamento("101").nombreTorre("Torre A").build());
+        lista.add(ResidenteDTO.builder().id(6L).dni("56789023").nombres("Lucía").apellidos("Fernández Vega").telefono("923456789").correoElectronico("lucia.fernandez@email.com").tipoUsuario("INQUILINO").numeroDepartamento("201").nombreTorre("Torre A").build());
+        lista.add(ResidenteDTO.builder().id(7L).dni("67890134").nombres("Diego").apellidos("Castro Huamán").telefono("934567890").correoElectronico("diego.castro@email.com").tipoUsuario("INQUILINO").numeroDepartamento("301").nombreTorre("Torre A").build());
+        return lista;
+    }
+
     // Consulta y mapea todos los residentes (Propietarios e Inquilinos) registrados en la base de datos,
     @Transactional(readOnly = true)
     public List<ResidenteDTO> listarResidentes() {
-        Map<Long, String> deptoPorPropietario = new HashMap<>();
-        Map<Long, Long> deptoIdPorPropietario = new HashMap<>();
-        Map<Long, String> torrePorPropietario = new HashMap<>();
-        Map<Long, String> deptoPorInquilino = new HashMap<>();
-        Map<Long, Long> deptoIdPorInquilino = new HashMap<>();
-        Map<Long, String> torrePorInquilino = new HashMap<>();
+        Map<Long, String> deptoProp = new HashMap<>(), torreProp = new HashMap<>();
+        Map<Long, Long> deptoIdProp = new HashMap<>(), deptoIdInq = new HashMap<>();
+        Map<Long, String> deptoInq = new HashMap<>(), torreInq = new HashMap<>();
 
         if (departamentoRepositorio != null) {
-            List<Departamento> deptos = departamentoRepositorio.findAllConRelaciones();
-            for (Departamento d : deptos) {
-                String nombreTorre = "Torre A";
-                try {
-                    if (d.getTorre() != null && d.getTorre().getNombre() != null && !d.getTorre().getNombre().isBlank()) {
-                        nombreTorre = d.getTorre().getNombre().trim();
-                    }
-                } catch (Exception ignored) {}
-
+            for (Departamento d : departamentoRepositorio.findAllConRelaciones()) {
+                String nombreTorre = (d.getTorre() != null && d.getTorre().getNombre() != null && !d.getTorre().getNombre().isBlank())
+                        ? d.getTorre().getNombre().trim() : "Torre A";
                 if (d.getPropietario() != null && d.getPropietario().getId() != null) {
-                    deptoPorPropietario.put(d.getPropietario().getId(), d.getNumero());
-                    deptoIdPorPropietario.put(d.getPropietario().getId(), d.getId());
-                    torrePorPropietario.put(d.getPropietario().getId(), nombreTorre);
+                    deptoProp.put(d.getPropietario().getId(), d.getNumero());
+                    deptoIdProp.put(d.getPropietario().getId(), d.getId());
+                    torreProp.put(d.getPropietario().getId(), nombreTorre);
                 }
                 if (d.getInquilinoActual() != null && d.getInquilinoActual().getId() != null) {
-                    deptoPorInquilino.put(d.getInquilinoActual().getId(), d.getNumero());
-                    deptoIdPorInquilino.put(d.getInquilinoActual().getId(), d.getId());
-                    torrePorInquilino.put(d.getInquilinoActual().getId(), nombreTorre);
+                    deptoInq.put(d.getInquilinoActual().getId(), d.getNumero());
+                    deptoIdInq.put(d.getInquilinoActual().getId(), d.getId());
+                    torreInq.put(d.getInquilinoActual().getId(), nombreTorre);
                 }
             }
         }
 
         List<ResidenteDTO> lista = new ArrayList<>();
-
-        // 1. Propietarios
-        if (propietarioRepositorio != null) {
-            List<Propietario> propietarios = propietarioRepositorio.findAll();
-            for (Propietario p : propietarios) {
-                lista.add(ResidenteDTO.builder()
-                        .id(p.getId())
-                        .dni(p.getDni())
-                        .nombres(p.getNombre())
-                        .apellidos(p.getApellidos() != null ? p.getApellidos() : "")
-                        .telefono(p.getTelefono())
-                        .correoElectronico(p.getCorreo())
-                        .tipoUsuario("PROPIETARIO")
-                        .departamentoId(deptoIdPorPropietario.get(p.getId()))
-                        .numeroDepartamento(deptoPorPropietario.getOrDefault(p.getId(), "Sin asignar"))
-                        .nombreTorre(torrePorPropietario.getOrDefault(p.getId(), "Torre A"))
-                        .build());
-            }
-        }
-
-        // 2. Inquilinos
-        if (inquilinoRepositorio != null) {
-            List<Inquilino> inquilinos = inquilinoRepositorio.findAll();
-            for (Inquilino inq : inquilinos) {
-                lista.add(ResidenteDTO.builder()
-                        .id(inq.getId())
-                        .dni(inq.getDni())
-                        .nombres(inq.getNombre())
-                        .apellidos(inq.getApellidos() != null ? inq.getApellidos() : "")
-                        .telefono(inq.getTelefono())
-                        .correoElectronico(inq.getCorreo())
-                        .tipoUsuario("INQUILINO")
-                        .departamentoId(deptoIdPorInquilino.get(inq.getId()))
-                        .numeroDepartamento(deptoPorInquilino.getOrDefault(inq.getId(), "Sin asignar"))
-                        .nombreTorre(torrePorInquilino.getOrDefault(inq.getId(), "Torre A"))
-                        .build());
-            }
-        }
-
-        if (lista.isEmpty()) {
-            lista.add(ResidenteDTO.builder().id(1L).dni("10293847").nombres("Carlos").apellidos("Mendoza Torres").telefono("987654321").correoElectronico("carlos.mendoza@email.com").tipoUsuario("PROPIETARIO").numeroDepartamento("101").nombreTorre("Torre A").build());
-            lista.add(ResidenteDTO.builder().id(2L).dni("84736291").nombres("Ana").apellidos("Rosas Del Campo").telefono("998877665").correoElectronico("ana.rosas@email.com").tipoUsuario("PROPIETARIO").numeroDepartamento("102").nombreTorre("Torre A").build());
-            lista.add(ResidenteDTO.builder().id(3L).dni("38475629").nombres("Miguel Ángel").apellidos("Benítez Vega").telefono("945612378").correoElectronico("miguel.benitez@email.com").tipoUsuario("PROPIETARIO").numeroDepartamento("201").nombreTorre("Torre A").build());
-            lista.add(ResidenteDTO.builder().id(4L).dni("62839401").nombres("Roberto").apellidos("Chang Alvarado").telefono("976543210").correoElectronico("roberto.chang@email.com").tipoUsuario("PROPIETARIO").numeroDepartamento("301").nombreTorre("Torre A").build());
-            lista.add(ResidenteDTO.builder().id(5L).dni("45678912").nombres("Javier").apellidos("Paredes Quispe").telefono("912345678").correoElectronico("javier.paredes@email.com").tipoUsuario("INQUILINO").numeroDepartamento("101").nombreTorre("Torre A").build());
-            lista.add(ResidenteDTO.builder().id(6L).dni("56789023").nombres("Lucía").apellidos("Fernández Vega").telefono("923456789").correoElectronico("lucia.fernandez@email.com").tipoUsuario("INQUILINO").numeroDepartamento("201").nombreTorre("Torre A").build());
-            lista.add(ResidenteDTO.builder().id(7L).dni("67890134").nombres("Diego").apellidos("Castro Huamán").telefono("934567890").correoElectronico("diego.castro@email.com").tipoUsuario("INQUILINO").numeroDepartamento("301").nombreTorre("Torre A").build());
-        }
-
-        return lista;
+        mapearPropietariosADTO(lista, deptoProp, deptoIdProp, torreProp);
+        mapearInquilinosADTO(lista, deptoInq, deptoIdInq, torreInq);
+        return lista.isEmpty() ? obtenerResidentesDemo() : lista;
     }
 
-    // Registra un nuevo residente (Propietario o Inquilino) validando duplicidad de DNI
-    @Transactional
-    public void registrarResidente(ResidenteDTO dto) {
+    private void validarDatosResidente(ResidenteDTO dto) {
         if (usuarioRepositorio == null) {
             throw new IllegalStateException("Repositorio de usuarios no disponible en la fachada");
         }
@@ -977,6 +954,51 @@ public class CobranzaFachada {
         if (dto.getTipoUsuario() == null || dto.getTipoUsuario().isBlank()) {
             throw new IllegalArgumentException("El tipo de usuario es obligatorio (PROPIETARIO o INQUILINO)");
         }
+    }
+
+    private void registrarPropietarioInterno(ResidenteDTO dto, String dniLimpio) {
+        Propietario propietario = Propietario.builder()
+                .dni(dniLimpio).nombre(dto.getNombres().trim()).apellidos(dto.getApellidos().trim())
+                .telefono(dto.getTelefono() != null ? dto.getTelefono().trim() : null)
+                .correo(dto.getCorreoElectronico() != null ? dto.getCorreoElectronico().trim() : null)
+                .fechaRegistro(LocalDate.now()).build();
+
+        propietario = (propietarioRepositorio != null)
+                ? propietarioRepositorio.save(propietario) : (Propietario) usuarioRepositorio.save(propietario);
+
+        if (dto.getDepartamentoId() != null && departamentoRepositorio != null) {
+            Departamento depto = departamentoRepositorio.findById(dto.getDepartamentoId())
+                    .orElseThrow(() -> new IllegalArgumentException("Departamento no encontrado con ID: " + dto.getDepartamentoId()));
+            depto.setPropietario(propietario);
+            departamentoRepositorio.save(depto);
+        }
+        log.info("Propietario registrado exitosamente: DNI={}", propietario.getDni());
+    }
+
+    private void registrarInquilinoInterno(ResidenteDTO dto, String dniLimpio) {
+        Inquilino inquilino = Inquilino.builder()
+                .dni(dniLimpio).nombre(dto.getNombres().trim()).apellidos(dto.getApellidos().trim())
+                .telefono(dto.getTelefono() != null ? dto.getTelefono().trim() : null)
+                .correo(dto.getCorreoElectronico() != null ? dto.getCorreoElectronico().trim() : null)
+                .fechaRegistro(LocalDate.now()).fechaInicioContrato(LocalDate.now())
+                .fechaFinContrato(LocalDate.now().plusYears(1)).build();
+
+        inquilino = (inquilinoRepositorio != null)
+                ? inquilinoRepositorio.save(inquilino) : (Inquilino) usuarioRepositorio.save(inquilino);
+
+        if (dto.getDepartamentoId() != null && departamentoRepositorio != null) {
+            Departamento depto = departamentoRepositorio.findById(dto.getDepartamentoId())
+                    .orElseThrow(() -> new IllegalArgumentException("Departamento no encontrado con ID: " + dto.getDepartamentoId()));
+            depto.setInquilinoActual(inquilino);
+            departamentoRepositorio.save(depto);
+        }
+        log.info("Inquilino registrado exitosamente: DNI={}", inquilino.getDni());
+    }
+
+    // Registra un nuevo residente (Propietario o Inquilino) validando duplicidad de DNI
+    @Transactional
+    public void registrarResidente(ResidenteDTO dto) {
+        validarDatosResidente(dto);
 
         String dniLimpio = dto.getDni().trim();
         if (usuarioRepositorio.existsByDni(dniLimpio)) {
@@ -984,63 +1006,10 @@ public class CobranzaFachada {
         }
 
         String tipo = dto.getTipoUsuario().trim().toUpperCase();
-
         if ("PROPIETARIO".equals(tipo)) {
-            Propietario propietario = Propietario.builder()
-                    .dni(dniLimpio)
-                    .nombre(dto.getNombres().trim())
-                    .apellidos(dto.getApellidos().trim())
-                    .telefono(dto.getTelefono() != null ? dto.getTelefono().trim() : null)
-                    .correo(dto.getCorreoElectronico() != null ? dto.getCorreoElectronico().trim() : null)
-                    .fechaRegistro(LocalDate.now())
-                    .build();
-
-            if (propietarioRepositorio != null) {
-                propietario = propietarioRepositorio.save(propietario);
-            } else {
-                propietario = (Propietario) usuarioRepositorio.save(propietario);
-            }
-
-            if (dto.getDepartamentoId() != null && departamentoRepositorio != null) {
-                Departamento depto = departamentoRepositorio.findById(dto.getDepartamentoId())
-                        .orElseThrow(() -> new IllegalArgumentException("Departamento no encontrado con ID: " + dto.getDepartamentoId()));
-                depto.setPropietario(propietario);
-                departamentoRepositorio.save(depto);
-                log.info("Propietario {} asignado al departamento N° {}", propietario.getNombre(), depto.getNumero());
-            }
-
-            log.info("Propietario registrado exitosamente: DNI={}, Nombre={} {}",
-                    propietario.getDni(), propietario.getNombre(), propietario.getApellidos());
-
+            registrarPropietarioInterno(dto, dniLimpio);
         } else if ("INQUILINO".equals(tipo)) {
-            Inquilino inquilino = Inquilino.builder()
-                    .dni(dniLimpio)
-                    .nombre(dto.getNombres().trim())
-                    .apellidos(dto.getApellidos().trim())
-                    .telefono(dto.getTelefono() != null ? dto.getTelefono().trim() : null)
-                    .correo(dto.getCorreoElectronico() != null ? dto.getCorreoElectronico().trim() : null)
-                    .fechaRegistro(LocalDate.now())
-                    .fechaInicioContrato(LocalDate.now())
-                    .fechaFinContrato(LocalDate.now().plusYears(1))
-                    .build();
-
-            if (inquilinoRepositorio != null) {
-                inquilino = inquilinoRepositorio.save(inquilino);
-            } else {
-                inquilino = (Inquilino) usuarioRepositorio.save(inquilino);
-            }
-
-            if (dto.getDepartamentoId() != null && departamentoRepositorio != null) {
-                Departamento depto = departamentoRepositorio.findById(dto.getDepartamentoId())
-                        .orElseThrow(() -> new IllegalArgumentException("Departamento no encontrado con ID: " + dto.getDepartamentoId()));
-                depto.setInquilinoActual(inquilino);
-                departamentoRepositorio.save(depto);
-                log.info("Inquilino {} asignado al departamento N° {}", inquilino.getNombre(), depto.getNumero());
-            }
-
-            log.info("Inquilino registrado exitosamente: DNI={}, Nombre={} {}",
-                    inquilino.getDni(), inquilino.getNombre(), inquilino.getApellidos());
-
+            registrarInquilinoInterno(dto, dniLimpio);
         } else {
             throw new IllegalArgumentException("Tipo de residente no válido. Debe ser PROPIETARIO o INQUILINO.");
         }
@@ -1305,76 +1274,57 @@ public class CobranzaFachada {
 
     // Genera cuotas de mantenimiento masivas para todos los departamentos registrados
     @Transactional
+    private List<CuotaDTO> generarCuotasMasivasSimuladas(CuotaPrototipo prototipo) {
+        List<CuotaDTO> resultado = new ArrayList<>();
+        String[] deptosSimulados = {"101", "102", "201", "202", "301"};
+        for (String num : deptosSimulados) {
+            CuotaPrototipo clon = prototipo.clonar();
+            resultado.add(CuotaDTO.builder()
+                    .idCuota((long) (resultado.size() + 100)).numeroDepartamento(num)
+                    .montoBase(clon.getMontoBase()).montoFinal(clon.getMontoBase())
+                    .estado(clon.getEstado()).fechaVencimiento(LocalDate.now().plusDays(15).toString()).build());
+        }
+        return resultado;
+    }
+
     public List<CuotaDTO> generarCuotasMasivas(String mesPeriodo, Double montoBase) {
         String periodo = (mesPeriodo != null && !mesPeriodo.isBlank()) ? mesPeriodo.trim() : LocalDate.now().getYear() + "-" + String.format("%02d", LocalDate.now().getMonthValue());
         Double monto = (montoBase != null && montoBase > 0) ? montoBase : 200.0;
 
         CuotaPrototipo prototipo = CuotaPrototipo.builder()
-                .montoBase(monto)
-                .concepto("Mantenimiento Ordinario")
-                .mesPeriodo(periodo)
-                .estado("PENDIENTE")
-                .build();
+                .montoBase(monto).concepto("Mantenimiento Ordinario")
+                .mesPeriodo(periodo).estado("PENDIENTE").build();
 
         List<Departamento> departamentos = (departamentoRepositorio != null)
-                ? departamentoRepositorio.findAllConRelaciones()
-                : Collections.emptyList();
-
-        List<CuotaDTO> resultado = new ArrayList<>();
+                ? departamentoRepositorio.findAllConRelaciones() : Collections.emptyList();
 
         if (departamentos.isEmpty()) {
-            String[] deptosSimulados = {"101", "102", "201", "202", "301"};
-            for (String num : deptosSimulados) {
-                CuotaPrototipo clon = prototipo.clonar();
-                resultado.add(CuotaDTO.builder()
-                        .idCuota((long) (resultado.size() + 100))
-                        .numeroDepartamento(num)
-                        .montoBase(clon.getMontoBase())
-                        .montoFinal(clon.getMontoBase())
-                        .estado(clon.getEstado())
-                        .fechaVencimiento(LocalDate.now().plusDays(15).toString())
-                        .build());
-            }
-            return resultado;
+            return generarCuotasMasivasSimuladas(prototipo);
         }
 
+        List<CuotaDTO> resultado = new ArrayList<>();
         LocalDate vencimiento = LocalDate.now().plusDays(15);
         for (Departamento depto : departamentos) {
-            // Regla: no duplicar cuotas a departamentos que ya cuentan con una cuota abierta en el periodo
             if (depto.getId() != null && tieneCuotaAbiertaEnPeriodo(depto.getId(), periodo)) {
                 log.info("Departamento N° {} ya cuenta con cuota abierta para el periodo {}. Se omite duplicación.", depto.getNumero(), periodo);
                 continue;
             }
-
             CuotaPrototipo clon = prototipo.clonar();
-
             CuotaMantenimiento cuotaEntidad = CuotaMantenimiento.builder()
-                    .montoBase(clon.getMontoBase())
-                    .montoTotal(clon.getMontoBase())
-                    .fechaEmision(LocalDate.now())
-                    .fechaVencimiento(vencimiento)
-                    .estado(clon.getEstado())
-                    .departamento(depto)
-                    .build();
-
+                    .montoBase(clon.getMontoBase()).montoTotal(clon.getMontoBase())
+                    .fechaEmision(LocalDate.now()).fechaVencimiento(vencimiento)
+                    .estado(clon.getEstado()).departamento(depto).build();
             if (cuotaRepositorio != null) {
                 cuotaEntidad = cuotaRepositorio.save(cuotaEntidad);
             }
-
             resultado.add(CuotaDTO.builder()
-                    .idCuota(cuotaEntidad.getId())
-                    .numeroDepartamento(depto.getNumero())
-                    .montoBase(cuotaEntidad.getMontoBase())
-                    .montoFinal(cuotaEntidad.getMontoTotal())
-                    .estado(cuotaEntidad.getEstado())
-                    .fechaVencimiento(vencimiento.toString())
-                    .build());
+                    .idCuota(cuotaEntidad.getId()).numeroDepartamento(depto.getNumero())
+                    .montoBase(cuotaEntidad.getMontoBase()).montoFinal(cuotaEntidad.getMontoTotal())
+                    .estado(cuotaEntidad.getEstado()).fechaVencimiento(vencimiento.toString()).build());
         }
-
         if (gestorNotificaciones != null) {
             gestorNotificaciones.notificar("Cuotas masivas generadas para el periodo " + periodo);
         }
-
         return resultado;
     }
 
@@ -1751,145 +1701,19 @@ public class CobranzaFachada {
     }
 
     private void sembrarVisitasEnRepositorio() {
-        if (visitaRepositorio == null) return;
-        Departamento d101 = buscarDepartamentoPorNumero("101");
-        Departamento d201 = buscarDepartamentoPorNumero("201");
-        Departamento d102 = buscarDepartamentoPorNumero("102");
-        Departamento d202 = buscarDepartamentoPorNumero("202");
-        Departamento d301 = buscarDepartamentoPorNumero("301");
-
-        visitaRepositorio.save(Visita.builder()
-                .nombre("Mario Ramos Paredes")
-                .dni("45892134")
-                .departamento(d101)
-                .motivo("Visita Familiar")
-                .fechaIngreso(LocalDateTime.now().minusHours(2).minusMinutes(15))
-                .fechaSalida(null)
-                .build());
-
-        visitaRepositorio.save(Visita.builder()
-                .nombre("Courier Express (Luis Vega)")
-                .dni("71239845")
-                .departamento(d201)
-                .motivo("Delivery / Encomienda")
-                .fechaIngreso(LocalDateTime.now().minusMinutes(45))
-                .fechaSalida(LocalDateTime.now().minusMinutes(35))
-                .build());
-
-        visitaRepositorio.save(Visita.builder()
-                .nombre("Sodimac Servicios (Jorge Silva)")
-                .dni("08765432")
-                .departamento(d301)
-                .motivo("Mantenimiento Eléctrico")
-                .fechaIngreso(LocalDateTime.now().minusHours(3))
-                .fechaSalida(null)
-                .build());
-
-        visitaRepositorio.save(Visita.builder()
-                .nombre("Patricia Delgado Ríos")
-                .dni("44332211")
-                .departamento(d102)
-                .motivo("Visita Amical")
-                .fechaIngreso(LocalDateTime.now().minusDays(1).withHour(18).withMinute(30))
-                .fechaSalida(LocalDateTime.now().minusDays(1).withHour(21).withMinute(0))
-                .build());
-
-        visitaRepositorio.save(Visita.builder()
-                .nombre("Cálidda Gas Natural (Raúl Cruz)")
-                .dni("10987654")
-                .departamento(d202)
-                .motivo("Inspección Técnica Periódica")
-                .fechaIngreso(LocalDateTime.now().minusMinutes(50))
-                .fechaSalida(null)
-                .build());
-
-        visitaRepositorio.save(Visita.builder()
-                .nombre("Farmacia delivery (Carlos Quispe)")
-                .dni("60124589")
-                .departamento(d101)
-                .motivo("Entrega de Medicamentos")
-                .fechaIngreso(LocalDateTime.now().minusMinutes(25))
-                .fechaSalida(LocalDateTime.now().minusMinutes(10))
-                .build());
+        CobranzaFachadaSemillaHelper.sembrarVisitasEnRepositorio(visitaRepositorio, departamentoRepositorio);
     }
 
     private synchronized void sembrarVisitasMemoria() {
-        if (!visitasMemoria.isEmpty()) return;
-        Departamento d101 = buscarDepartamentoPorNumero("101");
-        Departamento d201 = buscarDepartamentoPorNumero("201");
-        Departamento d102 = buscarDepartamentoPorNumero("102");
-        Departamento d202 = buscarDepartamentoPorNumero("202");
-        Departamento d301 = buscarDepartamentoPorNumero("301");
-
-        visitasMemoria.add(Visita.builder()
-                .id(1L)
-                .nombre("Mario Ramos Paredes")
-                .dni("45892134")
-                .departamento(d101)
-                .motivo("Visita Familiar")
-                .fechaIngreso(LocalDateTime.now().minusHours(2).minusMinutes(15))
-                .fechaSalida(null)
-                .build());
-
-        visitasMemoria.add(Visita.builder()
-                .id(2L)
-                .nombre("Courier Express (Luis Vega)")
-                .dni("71239845")
-                .departamento(d201)
-                .motivo("Delivery / Encomienda")
-                .fechaIngreso(LocalDateTime.now().minusMinutes(45))
-                .fechaSalida(LocalDateTime.now().minusMinutes(35))
-                .build());
-
-        visitasMemoria.add(Visita.builder()
-                .id(3L)
-                .nombre("Sodimac Servicios (Jorge Silva)")
-                .dni("08765432")
-                .departamento(d301)
-                .motivo("Mantenimiento Eléctrico")
-                .fechaIngreso(LocalDateTime.now().minusHours(3))
-                .fechaSalida(null)
-                .build());
-
-        visitasMemoria.add(Visita.builder()
-                .id(4L)
-                .nombre("Patricia Delgado Ríos")
-                .dni("44332211")
-                .departamento(d102)
-                .motivo("Visita Amical")
-                .fechaIngreso(LocalDateTime.now().minusDays(1).withHour(18).withMinute(30))
-                .fechaSalida(LocalDateTime.now().minusDays(1).withHour(21).withMinute(0))
-                .build());
-
-        visitasMemoria.add(Visita.builder()
-                .id(5L)
-                .nombre("Cálidda Gas Natural (Raúl Cruz)")
-                .dni("10987654")
-                .departamento(d202)
-                .motivo("Inspección Técnica Periódica")
-                .fechaIngreso(LocalDateTime.now().minusMinutes(50))
-                .fechaSalida(null)
-                .build());
-
-        visitasMemoria.add(Visita.builder()
-                .id(6L)
-                .nombre("Farmacia delivery (Carlos Quispe)")
-                .dni("60124589")
-                .departamento(d101)
-                .motivo("Entrega de Medicamentos")
-                .fechaIngreso(LocalDateTime.now().minusMinutes(25))
-                .fechaSalida(LocalDateTime.now().minusMinutes(10))
-                .build());
+        CobranzaFachadaSemillaHelper.sembrarVisitasMemoria(visitasMemoria, departamentoRepositorio);
     }
 
     private Departamento buscarDepartamentoPorNumero(String numero) {
-        if (numero == null) return null;
-        String numLimpio = numero.replace("Depto", "").trim();
-        if (departamentoRepositorio != null) {
-            try {
-                return departamentoRepositorio.findByNumero(numLimpio).orElse(null);
-            } catch (Exception ignored) {}
+        Departamento d = CobranzaFachadaSemillaHelper.buscarDepartamentoPorNumero(departamentoRepositorio, numero);
+        if (d != null) {
+            return d;
         }
+        String numLimpio = (numero != null) ? numero.replace("Depto", "").trim() : "101";
         return Departamento.builder().numero(numLimpio).build();
     }
 

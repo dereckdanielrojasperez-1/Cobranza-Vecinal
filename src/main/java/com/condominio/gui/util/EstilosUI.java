@@ -14,10 +14,10 @@ import java.awt.*;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 
-// Sistema de diseño centralizado para el proyecto "Cobranza Vecinal".
+// Sistema de diseño centralizado de Cobranza Vecinal.
 public final class EstilosUI {
 
-    // 1. FONDOS GENERALES (EXACTOS AL PROYECTO ORIGINAL E INFORME)
+    // Colores base de superficie.
 
     public static final Color FONDO_PRINCIPAL    = new Color(11, 19, 30);   // #0B131E Canvas general
     public static final Color FONDO_TARJETA      = new Color(16, 26, 38);   // #101A26 Tarjetas y paneles
@@ -207,18 +207,17 @@ public final class EstilosUI {
         UIManager.put("MenuItem.selectionForeground", TEXTO_CLARO);
     }
 
-    // 6. ESTILIZACIÓN DE BOTONES (RÉPLICA EXACTA DEL MODELO INICIAL)
-
-    // Estiliza un botón primario con fondo sólido y contorno redondeado:
+    // Estiliza botones con fondo sólido y contorno redondeado.
     public static void estilizarBoton(JButton boton, Color acento, Color colorBorde) {
         final Color cNormal = obtenerColorNormal(acento);
         final Color cBorde  = (colorBorde != null) ? colorBorde : obtenerBordeModulo(acento);
         final boolean esPeligro = acento.equals(ROJO_PELIGRO) || (colorBorde != null && colorBorde.equals(ROJO_BORDE));
-        // Regla 1.1: Texto foreground #0D1520 sobre el acento del módulo (menta, lavanda, ámbar, cielo)
+        // Texto oscuro #0D1520 sobre acentos claros.
         final Color colorTexto = esPeligro ? Color.WHITE : new Color(0x0D, 0x15, 0x20);
 
         boton.setFont(FUENTE_BOTON);
         boton.setForeground(colorTexto);
+        boton.putClientProperty("ACENTO_COLOR", cNormal);
         boton.setFocusPainted(false);
         boton.setContentAreaFilled(false);
         boton.setOpaque(false);
@@ -268,7 +267,7 @@ public final class EstilosUI {
                     bordeActual = Color.WHITE;
                 }
 
-                // Relleno sólido redondeado con radio 14 (Regla 11)
+                // Relleno sólido redondeado.
                 g2.setColor(fondoActual);
                 g2.fillRoundRect(0, 0, b.getWidth(), b.getHeight(), 14, 14);
 
@@ -355,7 +354,7 @@ public final class EstilosUI {
                     textoActual = Color.WHITE;
                 }
 
-                // Fondo redondeado oscuro con radio 14 (Regla 11)
+                // Fondo redondeado oscuro.
                 g2.setColor(fondoActual);
                 g2.fillRoundRect(0, 0, b.getWidth(), b.getHeight(), 14, 14);
 
@@ -553,7 +552,7 @@ public final class EstilosUI {
                     c.setBackground(new Color(cNormal.getRed(), cNormal.getGreen(), cNormal.getBlue(), 80));
                     c.setForeground(Color.WHITE);
                 } else {
-                    // Filas cebra con alfa 4 por ciento alternado sobre #16202E (Regla 9)
+                    // Filas alternadas con contraste suave.
                     c.setBackground((row % 2 == 1) ? new Color(255, 255, 255, 10) : FONDO_TARJETA);
                     c.setForeground(TEXTO_PRINCIPAL);
                 }
@@ -610,9 +609,9 @@ public final class EstilosUI {
 
     public static void estilizarCampo(JTextField campo, Color acento) {
         final Color cBorde = obtenerBordeModulo(acento);
-        final Color cBordeInactivo = BORDE_LINEA; // Borde estructural 1px #2A3A4E (Regla 10)
+        final Color cBordeInactivo = BORDE_LINEA;
 
-        campo.setBackground(FONDO_CAMPO); // Fondo interior #101A26 (Regla 10)
+        campo.setBackground(FONDO_CAMPO);
         campo.setForeground(TEXTO_PRINCIPAL);
         campo.setCaretColor(TEXTO_PRINCIPAL);
         campo.setFont(FUENTE_TEXTO);
@@ -624,7 +623,7 @@ public final class EstilosUI {
         campo.addFocusListener(new FocusAdapter() {
             @Override
             public void focusGained(FocusEvent e) {
-                // Borde de foco en el acento del módulo (Regla 10)
+                // Resalta el borde con el acento activo.
                 campo.setBorder(BorderFactory.createCompoundBorder(
                         crearBordeRedondeado(8, cBorde),
                         new EmptyBorder(4, 8, 4, 8)
@@ -733,6 +732,7 @@ public final class EstilosUI {
         if (boton == null) return;
         final Color cAcento = (acento != null) ? acento : DORADO_PRINCIPAL;
         boton.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        boton.setForeground(activo ? cAcento : TEXTO_SECUNDARIO);
         boton.setFocusPainted(false);
         boton.setContentAreaFilled(false);
         boton.setOpaque(false);

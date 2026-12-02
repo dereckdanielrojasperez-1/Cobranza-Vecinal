@@ -40,6 +40,14 @@ import com.condominio.patrones.templatemethod.PlantillaProcesoCobranza;
 import com.condominio.patrones.templatemethod.ProcesoCobranzaExtraordinaria;
 import com.condominio.patrones.templatemethod.ProcesoCobranzaOrdinaria;
 import com.condominio.patrones.templatemethod.ResultadoCobranza;
+import com.condominio.patrones.bridge.CanalEmisionEmail;
+import com.condominio.patrones.bridge.CanalEmisionPdf;
+import com.condominio.patrones.bridge.ReciboCobranzaAbstraccion;
+import com.condominio.patrones.bridge.ReciboDetallado;
+import com.condominio.patrones.bridge.ReciboResumido;
+import com.condominio.patrones.memento.CuotaCaretaker;
+import com.condominio.patrones.memento.CuotaMemento;
+import com.condominio.patrones.memento.CuotaOriginator;
 import com.condominio.gui.VentanaPrincipal;
 import com.condominio.gui.util.ConstantesUI;
 import org.springframework.boot.CommandLineRunner;
@@ -50,18 +58,46 @@ import org.springframework.context.annotation.Bean;
 
 import javax.swing.SwingUtilities;
 import java.awt.GraphicsEnvironment;
+import java.sql.Connection;
+import java.sql.DriverManager;
 import java.time.LocalDate;
 
-// Punto de entrada de la aplicacion
+// Punto de entrada de la aplicación.
 @SpringBootApplication
 public class AplicacionCobranzaVecinal {
 
     public static void main(String[] argumentos) {
         System.setProperty("java.awt.headless", "false");
+        detectarYConfigurarPerfilBaseDatos(argumentos);
         new SpringApplicationBuilder(AplicacionCobranzaVecinal.class)
                 .headless(false)
                 .web(WebApplicationType.SERVLET)
                 .run(argumentos);
+    }
+
+    private static void detectarYConfigurarPerfilBaseDatos(String[] argumentos) {
+        if (System.getProperty("spring.profiles.active") != null || System.getenv("SPRING_PROFILES_ACTIVE") != null) {
+            return;
+        }
+        if (argumentos != null) {
+            for (String arg : argumentos) {
+                if (arg != null && arg.contains("spring.profiles.active")) {
+                    return;
+                }
+            }
+        }
+        try {
+            DriverManager.setLoginTimeout(1);
+            try (Connection conn = DriverManager.getConnection("jdbc:postgresql://localhost:5432/cobranza_vecinal_db", "postgres", "123")) {
+                if (conn != null && conn.isValid(1)) {
+                    System.setProperty("spring.profiles.active", "external");
+                    return;
+                }
+            }
+        } catch (Exception ignored) {
+            // Si PostgreSQL no responde, continúa con el perfil local H2 por defecto.
+        }
+        System.setProperty("spring.profiles.active", "dev");
     }
 
     @Bean
@@ -106,12 +142,11 @@ public class AplicacionCobranzaVecinal {
 
     public static void ejecutarDemostracionPatronesConsola() {
         try {
-            System.out.println("[INFO] Demostración de patrones GoF iniciada.");
+            System.out.println("[INFO] Verificación de patrones GoF iniciada.");
             System.out.println("[INFO] " + ConstantesUI.TITULO_APLICACION + " " + ConstantesUI.VERSION + " - " + ConstantesUI.SUBTITULO_APLICACION);
-            System.out.println("[INFO] Suite de Pruebas: " + ConstantesUI.TESTS_BADGE + " | Periodo: " + ConstantesUI.CICLO_ACADEMICO);
 
             // Patron Singleton
-            System.out.println("[PATRON 1/15] Singleton (ConfiguracionCondominio): Instancia global verificada.");
+            System.out.println("[PATRON 1/17] Singleton (ConfiguracionCondominio): Instancia global verificada.");
             ConfiguracionCondominio configuracion = ConfiguracionCondominio.obtenerInstancia();
             System.out.println("Instancia global obtenida exitosamente.");
             System.out.println("Tasa de interes por mora: " + configuracion.getTasaInteresMora() + "%");
@@ -119,7 +154,7 @@ public class AplicacionCobranzaVecinal {
             System.out.println("Dias para declarar mora: " + configuracion.getDiasParaMora() + " dias");
 
             // Patron Prototype
-            System.out.println("[PATRON 2/15] Prototype (CuotaPrototipo): Clonacion de plantilla de cuota.");
+            System.out.println("[PATRON 2/17] Prototype (CuotaPrototipo): Clonacion de plantilla de cuota.");
             CuotaPrototipo cuotaOriginal = CuotaPrototipo.builder()
                     .id(101L)
                     .montoBase(180.0)
@@ -134,7 +169,7 @@ public class AplicacionCobranzaVecinal {
             System.out.println("Clon:     Id " + cuotaClonada.getId() + " | Periodo: " + cuotaClonada.getMesPeriodo() + " | S/ " + cuotaClonada.getMontoBase());
 
             // Patron Factory Method
-            System.out.println("[PATRON 3/15] Factory Method (GastoComunFabrica): Creacion de gasto comun.");
+            System.out.println("[PATRON 3/17] Factory Method (GastoComunFabrica): Creacion de gasto comun.");
             Condominio condominio = Condominio.builder().id(1L).nombre("Condominio Las Palmeras").direccion("Av. Primavera 123").build();
             GastoAgua gastoAgua = GastoComunFabrica.crearGastoAgua(
                     501L, 450.0, LocalDate.now(), "Consumo de agua medidor central",
@@ -143,7 +178,7 @@ public class AplicacionCobranzaVecinal {
             System.out.println("Monto: S/ " + gastoAgua.getMonto() + " | Consumo: " + (gastoAgua.getLecturaActual() - gastoAgua.getLecturaAnterior()) + " m3");
 
             // Patron Abstract Factory
-            System.out.println("[PATRON 4/15] Abstract Factory (FabricaInmueble): Familia residencial creada.");
+            System.out.println("[PATRON 4/17] Abstract Factory (FabricaInmueble): Familia residencial creada.");
             FabricaInmueble fabricaResidencial = new FabricaResidencial();
             Edificio torreResidencial = fabricaResidencial.crearEdificio(10L, "Los Robles", 12, condominio);
             Departamento deptoResidencial = fabricaResidencial.crearDepartamento(101L, "R-101", 1, 85.0);
@@ -154,7 +189,7 @@ public class AplicacionCobranzaVecinal {
             System.out.println("- Area Comun: " + areaResidencial.getNombre() + " (Capacidad: " + areaResidencial.getCapacidad() + " personas)");
 
             // Patron Builder
-            System.out.println("[PATRON 5/15] Builder (DepartamentoBuilder): Construccion fluida de departamento.");
+            System.out.println("[PATRON 5/17] Builder (DepartamentoBuilder): Construccion fluida de departamento.");
             Propietario propietarioCarlos = Propietario.builder()
                     .id(1L)
                     .nombre("Carlos Mendoza")
@@ -180,7 +215,7 @@ public class AplicacionCobranzaVecinal {
             System.out.println("Propietario: " + deptoConstruido.getPropietario().getNombre() + " (DNI: " + deptoConstruido.getPropietario().getDni() + ")");
 
             // Patron Adapter
-            System.out.println("[PATRON 6/15] Adapter (AdaptadorSistemaLegado): Integracion de formato de pagos.");
+            System.out.println("[PATRON 6/17] Adapter (AdaptadorSistemaLegado): Integracion de formato de pagos.");
             SistemaLegado sistemaAntiguo = (codigo, valor, fecha) -> "TRANS-LEGACY-" + codigo + "-OK";
             NuevoFormatoPago adaptador = new AdaptadorSistemaLegado(sistemaAntiguo);
             Pago pagoAdaptado = adaptador.procesarPago(7001L, deptoConstruido, 200.0, "TRANSFERENCIA");
@@ -188,7 +223,7 @@ public class AplicacionCobranzaVecinal {
             System.out.println("Id Pago: " + pagoAdaptado.getId() + " | Monto: S/ " + pagoAdaptado.getMonto() + " | Metodo: " + pagoAdaptado.getMetodoPago());
 
             // Patron Facade
-            System.out.println("[PATRON 7/15] Facade (CobranzaFachada): Coordinacion de subsistemas contables.");
+            System.out.println("[PATRON 7/17] Facade (CobranzaFachada): Coordinacion de subsistemas contables.");
             CobranzaFachada fachada = new CobranzaFachada();
             LocalDate fechaVencida = LocalDate.now().minusDays(8);
             CuotaMantenimiento cuotaFachada = fachada.generarCuotaMensual(3001L, deptoConstruido, 200.0, fechaVencida);
@@ -199,7 +234,7 @@ public class AplicacionCobranzaVecinal {
             System.out.println("Auditoria: Estado anterior: " + historial.getEstadoAnterior() + " a Estado nuevo: " + historial.getEstadoNuevo());
 
             // Patron Decorator
-            System.out.println("[PATRON 8/15] Decorator (DecoradorCuota): Aplicacion dinamica de recargos y descuentos.");
+            System.out.println("[PATRON 8/17] Decorator (DecoradorCuota): Aplicacion dinamica de recargos y descuentos.");
             CuotaBase cuotaBase = new CuotaBase(200.0, "Cuota Octubre");
             CuotaBase cuotaConMora = new DecoradorRecargoMora(cuotaBase, configuracion.getTasaInteresMora());
             CuotaBase cuotaConDescuento = new DecoradorDescuentoProntoPago(cuotaBase, 10.0);
@@ -208,7 +243,7 @@ public class AplicacionCobranzaVecinal {
             System.out.println("Con Descuento: " + cuotaConDescuento.obtenerDescripcion() + " : S/ " + cuotaConDescuento.calcularMontoTotal());
 
             // Patron Composite
-            System.out.println("[PATRON 9/15] Composite (CompuestoInmueble): Estructura jerarquica y calculo de areas.");
+            System.out.println("[PATRON 9/17] Composite (CompuestoInmueble): Estructura jerarquica y calculo de areas.");
             CompuestoInmueble raizCondominio = new CompuestoInmueble("Condominio Las Palmeras");
             CompuestoInmueble edificioA = new CompuestoInmueble("Edificio A");
             CompuestoInmueble edificioB = new CompuestoInmueble("Edificio B");
@@ -226,7 +261,7 @@ public class AplicacionCobranzaVecinal {
             System.out.println("Area Total " + raizCondominio.obtenerNombre() + ": " + raizCondominio.calcularAreaTotal() + " m2");
 
             // Patron Command
-            System.out.println("[PATRON 10/15] Command (InvocadorCobranza): Ejecucion y reversion transaccional.");
+            System.out.println("[PATRON 10/17] Command (InvocadorCobranza): Ejecucion y reversion transaccional.");
             InvocadorCobranza invocadorCobranza = new InvocadorCobranza();
             CuotaMantenimiento cuotaComando = CuotaMantenimiento.builder()
                     .id(901L)
@@ -266,7 +301,7 @@ public class AplicacionCobranzaVecinal {
                     + " | Estado: " + cuotaComando.getEstado() + " | Historial tras deshacer: " + invocadorCobranza.cantidadComandos());
 
             // Patron Observer
-            System.out.println("[PATRON 11/15] Observer (GestorNotificaciones): Despacho reactivo de eventos.");
+            System.out.println("[PATRON 11/17] Observer (GestorNotificaciones): Despacho reactivo de eventos.");
             GestorNotificaciones gestorNotificaciones = new GestorNotificaciones();
             NotificadorResidente notificadorResidente = new NotificadorResidente();
             gestorNotificaciones.suscribir(notificadorResidente);
@@ -276,7 +311,7 @@ public class AplicacionCobranzaVecinal {
             System.out.println("Canal notificado (Observer despachado): " + notificadorResidente.getUltimoMensaje());
 
             // Patron State
-            System.out.println("[PATRON 12/15] State (EstadoCuota): Transicion dinamica de estados de cobranza.");
+            System.out.println("[PATRON 12/17] State (EstadoCuota): Transicion dinamica de estados de cobranza.");
             CuotaMantenimiento cuotaEstado = CuotaMantenimiento.builder()
                     .id(902L)
                     .montoBase(200.0)
@@ -294,7 +329,7 @@ public class AplicacionCobranzaVecinal {
                     + " (" + cuotaEstado.getEstadoLogico().getNombreEstado() + ") - Saldo: S/ " + cuotaEstado.getMontoTotal());
 
             // Patron Strategy
-            System.out.println("[PATRON 13/15] Strategy (CalculadoraGastos): Algoritmos intercambiables de prorrateo.");
+            System.out.println("[PATRON 13/17] Strategy (CalculadoraGastos): Algoritmos intercambiables de prorrateo.");
             CalculadoraGastos calculadoraGastos = new CalculadoraGastos(new ProrrateoPorAlicuota());
             double totalGastoComun = 1200.0;
             double areaDepartamento = 92.5;
@@ -309,7 +344,7 @@ public class AplicacionCobranzaVecinal {
                     + " (Division simetrica entre 3 unidades residenciales)");
 
             // Patron Proxy
-            System.out.println("[PATRON 14/15] Proxy (ProxyAccesoCobranza): Control de acceso por roles y auditoria.");
+            System.out.println("[PATRON 14/17] Proxy (ProxyAccesoCobranza): Control de acceso por roles y auditoria.");
             ServicioAccesoCobranza proxyCobranza = new ProxyAccesoCobranza();
             UsuarioSistema usuarioAdministrador = UsuarioSistema.builder()
                     .id(1L).usuario("admin").clave("admin123").rol(RolUsuario.ADMINISTRADOR).activo(true).build();
@@ -328,7 +363,7 @@ public class AplicacionCobranzaVecinal {
             }
 
             // Patron Template Method
-            System.out.println("[PATRON 15/15] Template Method (PlantillaProcesoCobranza): Flujo estandarizado con variantes.");
+            System.out.println("[PATRON 15/17] Template Method (PlantillaProcesoCobranza): Flujo estandarizado con variantes.");
             PlantillaProcesoCobranza procesoOrdinario = new ProcesoCobranzaOrdinaria(5.0);
             PlantillaProcesoCobranza procesoExtraordinario = new ProcesoCobranzaExtraordinaria(10.0);
 
@@ -342,7 +377,27 @@ public class AplicacionCobranzaVecinal {
                     + " | Monto Base: S/ " + resExtraordinario.getMontoBase()
                     + " a Final: S/ " + resExtraordinario.getMontoFinalAjustado());
 
-            System.out.println("[INFO] Ejecución completada exitosamente: 15 patrones GoF verificados.");
+            // Patrón Bridge
+            System.out.println("[PATRON 16/17] Bridge (ReciboCobranzaAbstraccion): Desacoplamiento de recibo y canal.");
+            ReciboCobranzaAbstraccion reciboPdf = new ReciboDetallado(new CanalEmisionPdf());
+            ReciboCobranzaAbstraccion reciboEmail = new ReciboResumido(new CanalEmisionEmail());
+            System.out.println(reciboPdf.emitir("A-202", "Carlos Mendoza", 200.0, 0.0));
+            System.out.println(reciboEmail.emitir("A-202", "Carlos Mendoza", 200.0, 0.0));
+
+            // Patrón Memento
+            System.out.println("[PATRON 17/17] Memento (CuotaOriginator / CuotaCaretaker): Respaldo y restauración de cuota.");
+            CuotaCaretaker caretaker = new CuotaCaretaker();
+            CuotaOriginator originador = new CuotaOriginator(902L, 250.0, "PENDIENTE");
+            caretaker.guardarEstado(originador.crearMemento());
+            originador.registrarPago(100.0);
+            System.out.println("Tras pago parcial -> Saldo: S/ " + originador.getSaldoPendiente() + " | Estado: " + originador.getEstado());
+            CuotaMemento snapshot = caretaker.deshacer();
+            if (snapshot != null) {
+                originador.restaurar(snapshot);
+            }
+            System.out.println("Tras restaurar Memento -> Saldo: S/ " + originador.getSaldoPendiente() + " | Estado: " + originador.getEstado());
+
+            System.out.println("[INFO] Ejecución completada exitosamente: 17 patrones GoF verificados.");
         } catch (Exception ex) {
             System.err.println("Demostracion de patrones en consola finalizada: " + ex.getMessage());
         }

@@ -338,7 +338,7 @@ public class RielIconosLateral extends JPanel {
             boolean hover = model.isRollover();
 
             if (activo) {
-                // Píldora de acento del módulo detrás del icono activo (Regla 4)
+                // Fondo acentuado del icono activo.
                 g2.setColor(new Color(acento.getRed(), acento.getGreen(), acento.getBlue(), 60));
                 g2.fill(new RoundRectangle2D.Float(4, 3, w - 8, h - 6, radio, radio));
 
@@ -431,7 +431,7 @@ public class RielIconosLateral extends JPanel {
         }
     }
 
-    // BOTÓN DE ACCIÓN COMPACTO DEL RIEL (PATRONES, ACERCA, SALIR)
+    // Botón de acción inferior del riel.
 
     public static class BotonAccionRiel extends JButton {
         private final String accion;

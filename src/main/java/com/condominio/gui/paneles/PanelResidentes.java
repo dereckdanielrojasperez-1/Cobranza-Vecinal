@@ -375,7 +375,7 @@ public class PanelResidentes extends JPanel {
         gbc.gridx = 9; gbc.gridy = 1;
         btnDesborde = new JButton("...");
         EstilosUI.estilizarBotonSecundario(btnDesborde, EstilosUI.ACENTO_RESIDENTES);
-        btnDesborde.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        btnDesborde.setFont(new Font("Segoe UI", Font.BOLD, 14));
         btnDesborde.setPreferredSize(new Dimension(36, 32));
         btnDesborde.setToolTipText("Más opciones: Exportar CSV, Refrescar Padrón");
         btnDesborde.addActionListener(e -> mostrarMenuDesborde(btnDesborde, 0, btnDesborde.getHeight()));
@@ -1070,10 +1070,15 @@ public class PanelResidentes extends JPanel {
         modeloTabla.setRowCount(0);
         int total = listaResidentesCache.size();
 
+        boolean esConserje = SesionActual.esConserje();
         for (ResidenteDTO r : listaResidentesCache) {
+            String dniVisible = r.getDni();
+            if (esConserje && dniVisible != null && dniVisible.length() >= 4) {
+                dniVisible = "*****" + dniVisible.substring(dniVisible.length() - 3);
+            }
             modeloTabla.addRow(new Object[]{
                     r.getId(),
-                    r.getDni(),
+                    dniVisible,
                     r.getNombres(),
                     r.getApellidos(),
                     r.getTelefono() != null ? r.getTelefono() : "-",

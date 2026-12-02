@@ -270,7 +270,7 @@ public class PanelInmuebles extends JPanel {
         gbc.gridx = 6; gbc.gridy = 1;
         btnDesborde = new JButton("...");
         EstilosUI.estilizarBotonSecundario(btnDesborde, EstilosUI.ACENTO_INMUEBLES);
-        btnDesborde.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        btnDesborde.setFont(new Font("Segoe UI", Font.BOLD, 14));
         btnDesborde.setPreferredSize(new Dimension(38, 32));
         btnDesborde.setToolTipText("Más acciones: Árbol Jerárquico, Edificios Totales y Refrescar");
         btnDesborde.addActionListener(e -> mostrarMenuDesborde(btnDesborde, 0, btnDesborde.getHeight()));

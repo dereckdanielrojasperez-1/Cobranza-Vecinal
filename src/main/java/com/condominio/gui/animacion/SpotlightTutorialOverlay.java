@@ -118,7 +118,7 @@ public class SpotlightTutorialOverlay extends JComponent {
         panelCabecera.add(btnEscucharVoz, BorderLayout.EAST);
 
         lblTituloPaso = new JLabel("Título del Módulo");
-        lblTituloPaso.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        lblTituloPaso.setFont(new Font("Segoe UI", Font.BOLD, 16));
         lblTituloPaso.setForeground(EstilosUI.TEXTO_CLARO);
 
         JPanel panelNorte = new JPanel(new BorderLayout(0, 4));

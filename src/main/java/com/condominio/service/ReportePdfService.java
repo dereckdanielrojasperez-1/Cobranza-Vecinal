@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
-// Servicio generador de reportes formales en formato PDF utilizando OpenPDF (Punto 3.1).
+// Servicio generador de reportes oficiales en PDF con OpenPDF.
 @Slf4j
 @Service
 public class ReportePdfService {
@@ -320,8 +320,8 @@ public class ReportePdfService {
     }
 
     private void agregarPiePagina(Document doc) throws DocumentException {
-        Paragraph pie = new Paragraph(String.format("\nGenerado por Cobranza Vecinal %s | Ciclo %s | Documento Oficial de Auditoría Condominal",
-                ConstantesSistema.VERSION, ConstantesSistema.CICLO_ACADEMICO),
+        Paragraph pie = new Paragraph(String.format("\nGenerado por Cobranza Vecinal %s | Documento Oficial Condominal",
+                ConstantesSistema.VERSION),
                 FontFactory.getFont(FontFactory.HELVETICA_OBLIQUE, 8, Color.GRAY));
         pie.setAlignment(Element.ALIGN_CENTER);
         doc.add(pie);

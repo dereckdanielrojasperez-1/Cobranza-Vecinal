@@ -52,12 +52,6 @@ public class DialogoConfiguracionCondominio extends JDialog {
     }
 
     private void inicializarComponentes() {
-        if (!SesionActual.esAdministrador()) {
-            ManejadorErroresUI.mostrarAdvertencia(getOwner(), "Acceso denegado: Se requiere rol de ADMINISTRADOR para acceder a las Políticas y Parámetros del Condominio.");
-            SwingUtilities.invokeLater(this::dispose);
-            return;
-        }
-
         boolean esAdmin = SesionActual.esAdministrador();
 
         setLayout(new BorderLayout(14, 14));

@@ -23,6 +23,8 @@ nbproject/private/
 # Exclusión estricta de informes, diccionarios y plantillas
 *.docx
 *.pdf
+!Informe/*.docx
+!Informe/*.pdf
 *.dotx
 *.xlsx
 *.csv
